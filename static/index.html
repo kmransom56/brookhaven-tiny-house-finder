@@ -1,0 +1,980 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Brookhaven Bungalow Court - Lot & Lender Analyzer</title>
+    
+    <!-- Favicon -->
+    <link rel="icon" type="image/svg+xml" href="/static/images/favicon.svg">
+    <link rel="icon" type="image/png" href="/static/images/favicon.svg">
+    
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    
+    <!-- Font Awesome Icons -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    
+    <!-- Leaflet Map CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- Custom CSS -->
+    <link href="/static/css/style.css" rel="stylesheet">
+</head>
+<body>
+    <!-- Navigation -->
+    <nav class="navbar navbar-expand-lg navbar-dark bg-primary fixed-top">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="#dashboard">
+                <i class="fas fa-home"></i>
+                Brookhaven Bungalow Court Analyzer
+            </a>
+            
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav me-auto">
+                    <li class="nav-item">
+                        <a class="nav-link active" href="#dashboard">
+                            <i class="fas fa-tachometer-alt"></i> Dashboard
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="#lots">
+                            <i class="fas fa-map-marker-alt"></i> Lots
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="#analyze">
+                            <i class="fas fa-calculator"></i> Analyze
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="#lenders">
+                            <i class="fas fa-university"></i> Lenders
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="#bungalow">
+                            <i class="fas fa-building"></i> Bungalow Courts
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="#admin">
+                            <i class="fas fa-cogs"></i> Admin
+                        </a>
+                    </li>
+                </ul>
+                
+                <ul class="navbar-nav">
+                    <li class="nav-item">
+                        <span class="navbar-text" id="system-status">
+                            <i class="fas fa-circle text-success"></i>
+                            System Online
+                        </span>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Container -->
+    <div class="container-fluid mt-5 pt-4">
+        <!-- Dashboard Section -->
+        <div id="dashboard" class="section active">
+            <div class="row mb-4">
+                <div class="col-12">
+                    <h1 class="display-4 mb-3">
+                        <i class="fas fa-home text-primary"></i>
+                        Brookhaven Bungalow Court Dashboard
+                    </h1>
+                    <p class="lead">
+                        Comprehensive analysis of tiny house lots and bungalow court developments in Brookhaven, GA with VA loan eligibility and lender matching.
+                    </p>
+                </div>
+            </div>
+
+            <!-- KPI Cards -->
+            <div class="row mb-4">
+                <div class="col-md-3 col-sm-6 mb-3">
+                    <div class="card bg-primary text-white h-100">
+                        <div class="card-body">
+                            <div class="row">
+                                <div class="col-8">
+                                    <h6 class="card-title">Total Lots</h6>
+                                    <h2 class="mb-0" id="total-lots">-</h2>
+                                </div>
+                                <div class="col-4 text-end">
+                                    <i class="fas fa-map-marker-alt fa-3x"></i>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="card-footer">
+                            <small>Analyzed lots in database</small>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-3 col-sm-6 mb-3">
+                    <div class="card bg-success text-white h-100">
+                        <div class="card-body">
+                            <div class="row">
+                                <div class="col-8">
+                                    <h6 class="card-title">High Scoring</h6>
+                                    <h2 class="mb-0" id="high-score-lots">-</h2>
+                                </div>
+                                <div class="col-4 text-end">
+                                    <i class="fas fa-star fa-3x"></i>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="card-footer">
+                            <small>Lots scoring 80+</small>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-3 col-sm-6 mb-3">
+                    <div class="card bg-info text-white h-100">
+                        <div class="card-body">
+                            <div class="row">
+                                <div class="col-8">
+                                    <h6 class="card-title">VA Eligible</h6>
+                                    <h2 class="mb-0" id="va-eligible-lots">-</h2>
+                                </div>
+                                <div class="col-4 text-end">
+                                    <i class="fas fa-medal fa-3x"></i>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="card-footer">
+                            <small>VA loan eligible properties</small>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-3 col-sm-6 mb-3">
+                    <div class="card bg-warning text-white h-100">
+                        <div class="card-body">
+                            <div class="row">
+                                <div class="col-8">
+                                    <h6 class="card-title">Avg Score</h6>
+                                    <h2 class="mb-0" id="average-score">-</h2>
+                                </div>
+                                <div class="col-4 text-end">
+                                    <i class="fas fa-chart-line fa-3x"></i>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="card-footer">
+                            <small>Average lot score</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Charts Row -->
+            <div class="row mb-4">
+                <div class="col-lg-8">
+                    <div class="card">
+                        <div class="card-header">
+                            <h5><i class="fas fa-chart-bar"></i> Score Distribution</h5>
+                        </div>
+                        <div class="card-body">
+                            <canvas id="scoreChart" height="300"></canvas>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-lg-4">
+                    <div class="card">
+                        <div class="card-header">
+                            <h5><i class="fas fa-chart-pie"></i> Zoning Districts</h5>
+                        </div>
+                        <div class="card-body">
+                            <canvas id="zoningChart" height="300"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Recent High-Score Lots -->
+            <div class="row">
+                <div class="col-12">
+                    <div class="card">
+                        <div class="card-header d-flex justify-content-between align-items-center">
+                            <h5><i class="fas fa-star"></i> Recent High-Scoring Lots</h5>
+                            <button class="btn btn-primary btn-sm" onclick="refreshDashboard()">
+                                <i class="fas fa-refresh"></i> Refresh
+                            </button>
+                        </div>
+                        <div class="card-body">
+                            <div id="recent-lots" class="table-responsive">
+                                <table class="table table-striped">
+                                    <thead>
+                                        <tr>
+                                            <th>Address</th>
+                                            <th>Score</th>
+                                            <th>Price</th>
+                                            <th>Acres</th>
+                                            <th>Zoning</th>
+                                            <th>VA Eligible</th>
+                                            <th>Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="recent-lots-body">
+                                        <tr>
+                                            <td colspan="7" class="text-center">
+                                                <div class="spinner-border" role="status">
+                                                    <span class="visually-hidden">Loading...</span>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Lots Section -->
+        <div id="lots" class="section">
+            <div class="row mb-4">
+                <div class="col-12">
+                    <h2><i class="fas fa-map-marker-alt"></i> Lot Explorer</h2>
+                    <p>Browse and filter analyzed lots with interactive map visualization.</p>
+                </div>
+            </div>
+
+            <!-- Filters -->
+            <div class="row mb-4">
+                <div class="col-12">
+                    <div class="card">
+                        <div class="card-header">
+                            <h5><i class="fas fa-filter"></i> Filters</h5>
+                        </div>
+                        <div class="card-body">
+                            <div class="row">
+                                <div class="col-md-2">
+                                    <label for="min-score">Min Score</label>
+                                    <input type="range" class="form-range" id="min-score" min="0" max="100" value="70">
+                                    <small class="text-muted">Score: <span id="min-score-value">70</span></small>
+                                </div>
+                                <div class="col-md-2">
+                                    <label for="max-price">Max Price ($)</label>
+                                    <input type="number" class="form-control" id="max-price" placeholder="200000">
+                                </div>
+                                <div class="col-md-2">
+                                    <label for="min-acres">Min Acres</label>
+                                    <input type="number" class="form-control" id="min-acres" step="0.1" placeholder="0.5">
+                                </div>
+                                <div class="col-md-2">
+                                    <label for="zoning-filter">Zoning</label>
+                                    <select class="form-select" id="zoning-filter">
+                                        <option value="">All Zoning</option>
+                                        <option value="RS-50">RS-50</option>
+                                        <option value="RS-60">RS-60</option>
+                                        <option value="RS-75">RS-75</option>
+                                        <option value="RSA">RSA</option>
+                                        <option value="RM">RM</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-2">
+                                    <label>Options</label><br>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" id="va-only">
+                                        <label class="form-check-label" for="va-only">VA Eligible Only</label>
+                                    </div>
+                                </div>
+                                <div class="col-md-2">
+                                    <label>&nbsp;</label><br>
+                                    <button class="btn btn-primary" onclick="applyFilters()">
+                                        <i class="fas fa-search"></i> Apply Filters
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Map and Results -->
+            <div class="row">
+                <div class="col-lg-8">
+                    <div class="card">
+                        <div class="card-header d-flex justify-content-between align-items-center">
+                            <h5><i class="fas fa-map"></i> Interactive Map</h5>
+                            <div class="btn-group btn-group-sm">
+                                <button class="btn btn-outline-primary active" onclick="toggleMapView('satellite')">Satellite</button>
+                                <button class="btn btn-outline-primary" onclick="toggleMapView('street')">Street</button>
+                                <button class="btn btn-outline-primary" onclick="toggleMapView('terrain')">Terrain</button>
+                            </div>
+                        </div>
+                        <div class="card-body p-0">
+                            <div id="map" style="height: 600px;"></div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="col-lg-4">
+                    <div class="card">
+                        <div class="card-header">
+                            <h5><i class="fas fa-list"></i> Lot Results</h5>
+                        </div>
+                        <div class="card-body" style="height: 600px; overflow-y: auto;">
+                            <div id="lot-results">
+                                <div class="text-center">
+                                    <div class="spinner-border" role="status">
+                                        <span class="visually-hidden">Loading lots...</span>
+                                    </div>
+                                    <p class="mt-2">Loading lots...</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Analyze Section -->
+        <div id="analyze" class="section">
+            <div class="row mb-4">
+                <div class="col-12">
+                    <h2><i class="fas fa-calculator"></i> Lot Analysis</h2>
+                    <p>Analyze a specific lot for tiny house or bungalow court development potential.</p>
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col-lg-6">
+                    <div class="card">
+                        <div class="card-header">
+                            <h5><i class="fas fa-map-pin"></i> Analyze by Address</h5>
+                        </div>
+                        <div class="card-body">
+                            <form id="analyze-address-form">
+                                <div class="mb-3">
+                                    <label for="address" class="form-label">Property Address</label>
+                                    <input type="text" class="form-control" id="address" 
+                                           placeholder="123 Main St, Brookhaven, GA 30319" required>
+                                    <div class="form-text">Enter the full address including city and zip code</div>
+                                </div>
+                                
+                                <div class="row">
+                                    <div class="col-md-6">
+                                        <label for="price" class="form-label">Price ($)</label>
+                                        <input type="number" class="form-control" id="price" 
+                                               placeholder="150000" required>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label for="acres" class="form-label">Lot Size (acres)</label>
+                                        <input type="number" class="form-control" id="acres" 
+                                               step="0.01" placeholder="0.75" required>
+                                    </div>
+                                </div>
+                                
+                                <div class="mb-3 mt-3">
+                                    <label for="source-url" class="form-label">Source URL (optional)</label>
+                                    <input type="url" class="form-control" id="source-url" 
+                                           placeholder="https://...">
+                                </div>
+                                
+                                <div class="mb-3">
+                                    <label for="analysis-type" class="form-label">Analysis Type</label>
+                                    <select class="form-select" id="analysis-type">
+                                        <option value="tiny_house">Tiny House Development</option>
+                                        <option value="bungalow_court">Bungalow Court Development</option>
+                                        <option value="both">Both (Comprehensive)</option>
+                                    </select>
+                                </div>
+                                
+                                <button type="submit" class="btn btn-primary btn-lg w-100">
+                                    <i class="fas fa-search"></i> Analyze Lot
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-lg-6">
+                    <div class="card">
+                        <div class="card-header">
+                            <h5><i class="fas fa-crosshairs"></i> Analyze by Coordinates</h5>
+                        </div>
+                        <div class="card-body">
+                            <form id="analyze-coordinates-form">
+                                <div class="row">
+                                    <div class="col-md-6">
+                                        <label for="latitude" class="form-label">Latitude</label>
+                                        <input type="number" class="form-control" id="latitude" 
+                                               step="0.00001" placeholder="33.8734" required>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label for="longitude" class="form-label">Longitude</label>
+                                        <input type="number" class="form-control" id="longitude" 
+                                               step="0.00001" placeholder="-84.3378" required>
+                                    </div>
+                                </div>
+                                
+                                <div class="mb-3 mt-3">
+                                    <label for="coord-address" class="form-label">Address (if known)</label>
+                                    <input type="text" class="form-control" id="coord-address" 
+                                           placeholder="Optional address">
+                                </div>
+                                
+                                <div class="row">
+                                    <div class="col-md-6">
+                                        <label for="coord-price" class="form-label">Price ($)</label>
+                                        <input type="number" class="form-control" id="coord-price" 
+                                               placeholder="150000" required>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label for="coord-acres" class="form-label">Lot Size (acres)</label>
+                                        <input type="number" class="form-control" id="coord-acres" 
+                                               step="0.01" placeholder="0.75" required>
+                                    </div>
+                                </div>
+                                
+                                <div class="mb-3 mt-3">
+                                    <label for="coord-source-url" class="form-label">Source URL (optional)</label>
+                                    <input type="url" class="form-control" id="coord-source-url" 
+                                           placeholder="https://...">
+                                </div>
+                                
+                                <div class="text-center mb-3">
+                                    <button type="button" class="btn btn-outline-secondary" onclick="getCurrentLocation()">
+                                        <i class="fas fa-location-arrow"></i> Use Current Location
+                                    </button>
+                                </div>
+                                
+                                <button type="submit" class="btn btn-success btn-lg w-100">
+                                    <i class="fas fa-crosshairs"></i> Analyze Coordinates
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Analysis Results -->
+            <div class="row mt-4" id="analysis-results" style="display: none;">
+                <div class="col-12">
+                    <div class="card">
+                        <div class="card-header">
+                            <h5><i class="fas fa-chart-bar"></i> Analysis Results</h5>
+                        </div>
+                        <div class="card-body" id="analysis-results-body">
+                            <!-- Results will be dynamically populated -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Lenders Section -->
+        <div id="lenders" class="section">
+            <div class="row mb-4">
+                <div class="col-12">
+                    <h2><i class="fas fa-university"></i> Lender Database</h2>
+                    <p>Find and compare specialized lenders for tiny house and multi-unit VA loans.</p>
+                </div>
+            </div>
+
+            <!-- Lender Search -->
+            <div class="row mb-4">
+                <div class="col-12">
+                    <div class="card">
+                        <div class="card-header">
+                            <h5><i class="fas fa-search"></i> Find Lenders</h5>
+                        </div>
+                        <div class="card-body">
+                            <div class="row">
+                                <div class="col-md-3">
+                                    <label for="loan-type">Loan Type</label>
+                                    <select class="form-select" id="loan-type">
+                                        <option value="">All Types</option>
+                                        <option value="VA">VA Loans</option>
+                                        <option value="CONVENTIONAL">Conventional</option>
+                                        <option value="USDA">USDA Rural</option>
+                                        <option value="PORTFOLIO">Portfolio</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-3">
+                                    <label for="specialty-filter">Specialty</label>
+                                    <select class="form-select" id="specialty-filter">
+                                        <option value="">All Specialties</option>
+                                        <option value="tiny_house">Tiny House</option>
+                                        <option value="multi_unit">Multi-Unit</option>
+                                        <option value="investment">Investment Property</option>
+                                        <option value="construction">Construction</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-3">
+                                    <label for="max-rate">Max Interest Rate (%)</label>
+                                    <input type="number" class="form-control" id="max-rate" 
+                                           step="0.1" placeholder="7.5">
+                                </div>
+                                <div class="col-md-3">
+                                    <label>&nbsp;</label><br>
+                                    <button class="btn btn-primary" onclick="searchLenders()">
+                                        <i class="fas fa-search"></i> Search Lenders
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Lender Results -->
+            <div class="row">
+                <div class="col-12">
+                    <div class="card">
+                        <div class="card-header d-flex justify-content-between align-items-center">
+                            <h5><i class="fas fa-list"></i> Lender Results</h5>
+                            <button class="btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#addLenderModal">
+                                <i class="fas fa-plus"></i> Add Lender
+                            </button>
+                        </div>
+                        <div class="card-body">
+                            <div id="lender-results">
+                                <div class="text-center">
+                                    <div class="spinner-border" role="status">
+                                        <span class="visually-hidden">Loading lenders...</span>
+                                    </div>
+                                    <p class="mt-2">Loading lender database...</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bungalow Court Section -->
+        <div id="bungalow" class="section">
+            <div class="row mb-4">
+                <div class="col-12">
+                    <h2><i class="fas fa-building"></i> Bungalow Court Analysis</h2>
+                    <p>Comprehensive analysis for multi-unit bungalow court developments with financial modeling.</p>
+                </div>
+            </div>
+
+            <!-- Bungalow Analysis Form -->
+            <div class="row">
+                <div class="col-lg-8">
+                    <div class="card">
+                        <div class="card-header">
+                            <h5><i class="fas fa-home"></i> Bungalow Court Development Analysis</h5>
+                        </div>
+                        <div class="card-body">
+                            <form id="bungalow-analysis-form">
+                                <div class="row">
+                                    <div class="col-md-6">
+                                        <h6 class="text-primary">Property Information</h6>
+                                        
+                                        <div class="mb-3">
+                                            <label for="bungalow-address" class="form-label">Property Address</label>
+                                            <input type="text" class="form-control" id="bungalow-address" 
+                                                   placeholder="123 Main St, Brookhaven, GA" required>
+                                        </div>
+                                        
+                                        <div class="row">
+                                            <div class="col-md-6">
+                                                <label for="bungalow-price" class="form-label">Purchase Price ($)</label>
+                                                <input type="number" class="form-control" id="bungalow-price" 
+                                                       placeholder="400000" required>
+                                            </div>
+                                            <div class="col-md-6">
+                                                <label for="bungalow-acres" class="form-label">Lot Size (acres)</label>
+                                                <input type="number" class="form-control" id="bungalow-acres" 
+                                                       step="0.01" placeholder="1.5" required>
+                                            </div>
+                                        </div>
+                                        
+                                        <div class="mb-3 mt-3">
+                                            <label for="unit-count" class="form-label">Number of Units (4-10)</label>
+                                            <input type="number" class="form-control" id="unit-count" 
+                                                   min="4" max="10" value="6" required>
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="col-md-6">
+                                        <h6 class="text-primary">Financial Details</h6>
+                                        
+                                        <div class="mb-3">
+                                            <label for="down-payment" class="form-label">Down Payment (%)</label>
+                                            <input type="number" class="form-control" id="down-payment" 
+                                                   min="5" max="25" value="10" step="0.5" required>
+                                        </div>
+                                        
+                                        <div class="mb-3">
+                                            <label for="interest-rate" class="form-label">Interest Rate (%)</label>
+                                            <input type="number" class="form-control" id="interest-rate" 
+                                                   step="0.1" placeholder="6.5" required>
+                                        </div>
+                                        
+                                        <div class="mb-3">
+                                            <label for="loan-term" class="form-label">Loan Term (years)</label>
+                                            <select class="form-select" id="loan-term">
+                                                <option value="30">30 Years</option>
+                                                <option value="25">25 Years</option>
+                                                <option value="20">20 Years</option>
+                                                <option value="15">15 Years</option>
+                                            </select>
+                                        </div>
+                                        
+                                        <div class="mb-3">
+                                            <label for="monthly-rent" class="form-label">Expected Monthly Rent per Unit ($)</label>
+                                            <input type="number" class="form-control" id="monthly-rent" 
+                                                   placeholder="1200" required>
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                <div class="row mt-3">
+                                    <div class="col-md-6">
+                                        <h6 class="text-primary">Development Costs</h6>
+                                        
+                                        <div class="mb-3">
+                                            <label for="construction-cost" class="form-label">Construction Cost ($)</label>
+                                            <input type="number" class="form-control" id="construction-cost" 
+                                                   placeholder="200000">
+                                        </div>
+                                        
+                                        <div class="mb-3">
+                                            <label for="other-costs" class="form-label">Other Costs ($)</label>
+                                            <input type="number" class="form-control" id="other-costs" 
+                                                   placeholder="50000">
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="col-md-6">
+                                        <h6 class="text-primary">VA Loan Details</h6>
+                                        
+                                        <div class="form-check mb-3">
+                                            <input class="form-check-input" type="checkbox" id="owner-occupied" checked>
+                                            <label class="form-check-label" for="owner-occupied">
+                                                Owner will occupy one unit (required for VA)
+                                            </label>
+                                        </div>
+                                        
+                                        <div class="mb-3">
+                                            <label for="va-funding-fee" class="form-label">VA Funding Fee (%)</label>
+                                            <input type="number" class="form-control" id="va-funding-fee" 
+                                                   value="2.3" step="0.1" readonly>
+                                        </div>
+                                        
+                                        <div class="mb-3">
+                                            <label for="rental-income-offset" class="form-label">Rental Income Offset (%)</label>
+                                            <input type="number" class="form-control" id="rental-income-offset" 
+                                                   value="75" readonly>
+                                            <div class="form-text">Standard VA rental income calculation</div>
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                <div class="text-center mt-4">
+                                    <button type="submit" class="btn btn-primary btn-lg">
+                                        <i class="fas fa-calculator"></i> Analyze Bungalow Court
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Quick Calculations -->
+                <div class="col-lg-4">
+                    <div class="card">
+                        <div class="card-header">
+                            <h5><i class="fas fa-calculator"></i> Quick Calculations</h5>
+                        </div>
+                        <div class="card-body">
+                            <div class="mb-3">
+                                <strong>Total Investment:</strong>
+                                <div class="h4 text-primary" id="total-investment">$0</div>
+                            </div>
+                            
+                            <div class="mb-3">
+                                <strong>Monthly Gross Rent:</strong>
+                                <div class="h5 text-success" id="gross-rent">$0</div>
+                            </div>
+                            
+                            <div class="mb-3">
+                                <strong>Est. Monthly Payment:</strong>
+                                <div class="h5 text-warning" id="monthly-payment">$0</div>
+                            </div>
+                            
+                            <div class="mb-3">
+                                <strong>Cash Flow (Before Tax):</strong>
+                                <div class="h5" id="cash-flow">$0</div>
+                            </div>
+                            
+                            <hr>
+                            
+                            <div class="alert alert-info">
+                                <small>
+                                    <i class="fas fa-info-circle"></i>
+                                    These are preliminary calculations. Submit for detailed analysis including VA loan eligibility, zoning compliance, and financial projections.
+                                </small>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Zoning Requirements -->
+                    <div class="card mt-3">
+                        <div class="card-header">
+                            <h5><i class="fas fa-map"></i> Zoning Requirements</h5>
+                        </div>
+                        <div class="card-body">
+                            <ul class="list-group list-group-flush">
+                                <li class="list-group-item d-flex justify-content-between">
+                                    <span>Minimum Lot Size:</span>
+                                    <strong>1.5 acres</strong>
+                                </li>
+                                <li class="list-group-item d-flex justify-content-between">
+                                    <span>Maximum Units:</span>
+                                    <strong>10 units</strong>
+                                </li>
+                                <li class="list-group-item d-flex justify-content-between">
+                                    <span>Allowed Zones:</span>
+                                    <strong>RSA, RM</strong>
+                                </li>
+                                <li class="list-group-item d-flex justify-content-between">
+                                    <span>Min Lot Width:</span>
+                                    <strong>150 feet</strong>
+                                </li>
+                                <li class="list-group-item d-flex justify-content-between">
+                                    <span>Setbacks:</span>
+                                    <strong>25 feet</strong>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Bungalow Analysis Results -->
+            <div class="row mt-4" id="bungalow-results" style="display: none;">
+                <div class="col-12">
+                    <div class="card">
+                        <div class="card-header">
+                            <h5><i class="fas fa-chart-line"></i> Bungalow Court Analysis Results</h5>
+                        </div>
+                        <div class="card-body" id="bungalow-results-body">
+                            <!-- Results will be dynamically populated -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Admin Section -->
+        <div id="admin" class="section">
+            <div class="row mb-4">
+                <div class="col-12">
+                    <h2><i class="fas fa-cogs"></i> System Administration</h2>
+                    <p>Manage system settings, trigger jobs, and monitor performance.</p>
+                </div>
+            </div>
+
+            <!-- System Status -->
+            <div class="row mb-4">
+                <div class="col-12">
+                    <div class="card">
+                        <div class="card-header">
+                            <h5><i class="fas fa-heartbeat"></i> System Health</h5>
+                        </div>
+                        <div class="card-body">
+                            <div id="system-health">
+                                <div class="text-center">
+                                    <div class="spinner-border" role="status">
+                                        <span class="visually-hidden">Checking system health...</span>
+                                    </div>
+                                    <p class="mt-2">Checking system health...</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Admin Controls -->
+            <div class="row">
+                <div class="col-md-6">
+                    <div class="card">
+                        <div class="card-header">
+                            <h5><i class="fas fa-play"></i> Manual Jobs</h5>
+                        </div>
+                        <div class="card-body">
+                            <div class="d-grid gap-2">
+                                <button class="btn btn-primary" onclick="triggerScrapingJob()">
+                                    <i class="fas fa-spider"></i> Run Scraping Job
+                                </button>
+                                <button class="btn btn-secondary" onclick="testEmailNotification()">
+                                    <i class="fas fa-envelope"></i> Test Email Notification
+                                </button>
+                                <button class="btn btn-info" onclick="refreshDashboard()">
+                                    <i class="fas fa-refresh"></i> Refresh Dashboard Data
+                                </button>
+                                <button class="btn btn-warning" onclick="checkSystemHealth()">
+                                    <i class="fas fa-heartbeat"></i> Run Health Check
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="col-md-6">
+                    <div class="card">
+                        <div class="card-header">
+                            <h5><i class="fas fa-database"></i> Database Management</h5>
+                        </div>
+                        <div class="card-body">
+                            <div class="d-grid gap-2">
+                                <button class="btn btn-success" onclick="exportData()">
+                                    <i class="fas fa-download"></i> Export Data
+                                </button>
+                                <button class="btn btn-outline-warning" onclick="cleanupOldData()">
+                                    <i class="fas fa-broom"></i> Cleanup Old Data
+                                </button>
+                                <button class="btn btn-outline-info" onclick="showDatabaseStats()">
+                                    <i class="fas fa-chart-bar"></i> Database Statistics
+                                </button>
+                                <button class="btn btn-outline-danger" onclick="confirmAction('Reset Database')">
+                                    <i class="fas fa-exclamation-triangle"></i> Reset Database
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add Lender Modal -->
+    <div class="modal fade" id="addLenderModal" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="fas fa-plus"></i> Add New Lender</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="add-lender-form">
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="lender-name" class="form-label">Lender Name</label>
+                                    <input type="text" class="form-control" id="lender-name" required>
+                                </div>
+                                
+                                <div class="mb-3">
+                                    <label for="lender-type" class="form-label">Lender Type</label>
+                                    <select class="form-select" id="lender-type" required>
+                                        <option value="">Select Type</option>
+                                        <option value="BANK">Bank</option>
+                                        <option value="CREDIT_UNION">Credit Union</option>
+                                        <option value="MORTGAGE_BROKER">Mortgage Broker</option>
+                                        <option value="ONLINE">Online Lender</option>
+                                        <option value="PORTFOLIO">Portfolio Lender</option>
+                                    </select>
+                                </div>
+                                
+                                <div class="mb-3">
+                                    <label for="contact-email" class="form-label">Contact Email</label>
+                                    <input type="email" class="form-control" id="contact-email">
+                                </div>
+                                
+                                <div class="mb-3">
+                                    <label for="contact-phone" class="form-label">Contact Phone</label>
+                                    <input type="tel" class="form-control" id="contact-phone">
+                                </div>
+                            </div>
+                            
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="website-url" class="form-label">Website URL</label>
+                                    <input type="url" class="form-control" id="website-url">
+                                </div>
+                                
+                                <div class="mb-3">
+                                    <label for="min-credit-score" class="form-label">Minimum Credit Score</label>
+                                    <input type="number" class="form-control" id="min-credit-score" 
+                                           min="300" max="850" placeholder="620">
+                                </div>
+                                
+                                <div class="mb-3">
+                                    <label for="current-rate" class="form-label">Current Interest Rate (%)</label>
+                                    <input type="number" class="form-control" id="current-rate" 
+                                           step="0.01" placeholder="6.75">
+                                </div>
+                                
+                                <div class="mb-3">
+                                    <label class="form-label">Loan Types</label>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" id="supports-va">
+                                        <label class="form-check-label" for="supports-va">VA Loans</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" id="supports-conventional">
+                                        <label class="form-check-label" for="supports-conventional">Conventional</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" id="supports-usda">
+                                        <label class="form-check-label" for="supports-usda">USDA Rural</label>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label for="lender-notes" class="form-label">Notes</label>
+                            <textarea class="form-control" id="lender-notes" rows="3" 
+                                      placeholder="Additional notes about this lender..."></textarea>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-primary" onclick="saveLender()">
+                        <i class="fas fa-save"></i> Save Lender
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Loading Overlay -->
+    <div id="loading-overlay" style="display: none;">
+        <div class="loading-content">
+            <div class="spinner-border text-primary" style="width: 3rem; height: 3rem;" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+            <div class="mt-3">
+                <h5>Processing Request...</h5>
+                <p class="mb-0">Please wait while we analyze the data.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notifications -->
+    <div class="toast-container position-fixed top-0 end-0 p-3" id="toast-container"></div>
+
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    
+    <!-- Leaflet Map JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <!-- Custom JavaScript -->
+    <script src="/static/js/app.js"></script>
+</body>
+</html>

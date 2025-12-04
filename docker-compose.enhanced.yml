@@ -1,0 +1,53 @@
+version: '3.8'
+
+services:
+  bungalow-enhanced:
+    build:
+      context: .
+      dockerfile: Dockerfile.enhanced
+    ports:
+      - "${APP_PORT:-11001}:${APP_PORT:-11001}"
+    environment:
+      - DEBUG=${DEBUG:-true}
+      - APP_PORT=${APP_PORT:-11001}
+      - APP_HOST=0.0.0.0
+      - DATABASE_URL=${DATABASE_URL:-sqlite+aiosqlite:///./data/brookhaven_tiny.db}
+      - APP_NAME=Enhanced Brookhaven Bungalow Court Analyzer
+      - APP_VERSION=1.0.0
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+    env_file:
+      - .env
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:${APP_PORT:-11001}/status"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    container_name: bungalow-enhanced-analyzer
+
+  # Optional PostgreSQL database for production
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: bungalow_analyzer
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme123}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
+    ports:
+      - "5432:5432"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    profiles:
+      - postgres
+
+volumes:
+  postgres_data:

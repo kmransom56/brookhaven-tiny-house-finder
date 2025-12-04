@@ -1,0 +1,40 @@
+# Core testing framework
+pytest==7.4.3
+pytest-asyncio==0.21.1
+pytest-cov==4.1.0
+pytest-mock==3.12.0
+pytest-xdist==3.5.0
+pytest-html==4.1.1
+
+# Test client and fixtures
+httpx==0.25.2
+requests-mock==1.11.0
+
+# Database testing
+sqlalchemy-utils==0.41.1
+alembic==1.13.1
+
+# Performance and load testing
+psutil==5.9.6
+memory-profiler==0.61.0
+
+# Code quality and security
+black==23.11.0
+isort==5.12.0
+flake8==6.1.0
+bandit==1.7.5
+safety==2.3.4
+
+# Mock and testing utilities
+factory-boy==3.3.0
+faker==20.1.0
+responses==0.24.1
+
+# Docker testing support
+docker==6.1.3
+
+# Additional utilities for comprehensive testing
+coverage[toml]==7.3.2
+pytest-benchmark==4.0.0
+pytest-timeout==2.2.0
+pytest-randomly==3.15.0

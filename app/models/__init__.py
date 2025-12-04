@@ -1,0 +1,177 @@
+"""
+SQLModel data models for lots, zoning data, and scores
+"""
+from sqlmodel import SQLModel, Field, Relationship
+from datetime import datetime
+from typing import Optional, List
+from enum import Enum
+
+
+class LotStatus(str, Enum):
+    ACTIVE = "active"
+    SOLD = "sold"
+    PENDING = "pending"
+    WITHDRAWN = "withdrawn"
+
+
+class ScoreStatus(str, Enum):
+    PASSED = "passed"
+    FAILED = "failed"
+    PENDING = "pending"
+
+
+class ZoningType(str, Enum):
+    RS_50 = "RS-50"
+    RS_60 = "RS-60" 
+    RS_75 = "RS-75"
+    RSA = "RSA"
+    RM = "RM"
+    OTHER = "OTHER"
+
+
+# Base models for API requests/responses
+class LotBase(SQLModel):
+    address: str = Field(index=True)
+    price: int = Field(ge=0)
+    acres: float = Field(ge=0)
+    lat: Optional[float] = None
+    lon: Optional[float] = None
+    source_url: str
+    source_platform: str = Field(default="unknown")  # realtor.com, zillow, etc.
+    description: Optional[str] = None
+    mls_id: Optional[str] = None
+    status: LotStatus = Field(default=LotStatus.ACTIVE)
+
+
+class LotCreate(LotBase):
+    pass
+
+
+class LotUpdate(SQLModel):
+    price: Optional[int] = None
+    status: Optional[LotStatus] = None
+    description: Optional[str] = None
+
+
+# Database model
+class Lot(LotBase, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    last_seen: datetime = Field(default_factory=datetime.utcnow)
+    
+    # Relationships
+    zoning_data: List["ZoningData"] = Relationship(back_populates="lot")
+    scores: List["LotScore"] = Relationship(back_populates="lot")
+    bungalow_analyses: List["BungalowCourtAnalysis"] = Relationship(back_populates="lot")
+
+
+# Zoning data models
+class ZoningDataBase(SQLModel):
+    lot_id: int = Field(foreign_key="lot.id")
+    zoning_district: str
+    overlay_district: Optional[str] = None
+    lot_area_sqft: Optional[float] = None
+    parcel_id: Optional[str] = None
+    minimum_lot_size: Optional[int] = None
+    maximum_coverage: Optional[float] = None
+    setback_front: Optional[float] = None
+    setback_rear: Optional[float] = None
+    setback_side: Optional[float] = None
+    height_limit: Optional[float] = None
+    raw_response: str = Field(default="{}")  # Store raw ArcGIS response
+
+
+class ZoningDataCreate(ZoningDataBase):
+    pass
+
+
+class ZoningData(ZoningDataBase, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    
+    # Relationships
+    lot: Optional[Lot] = Relationship(back_populates="zoning_data")
+
+
+# Scoring models
+class LotScoreBase(SQLModel):
+    lot_id: int = Field(foreign_key="lot.id")
+    total_score: float = Field(ge=0, le=100)
+    status: ScoreStatus = Field(default=ScoreStatus.PENDING)
+    
+    # Individual score components
+    zoning_score: float = Field(ge=0, le=100)
+    price_score: float = Field(ge=0, le=100)
+    size_score: float = Field(ge=0, le=100)
+    location_score: float = Field(ge=0, le=100)
+    va_loan_eligible: bool = Field(default=False)
+    tiny_house_eligible: bool = Field(default=False)
+    
+    # Score reasoning
+    passed_checks: List[str] = Field(default_factory=list, sa_column_kwargs={"type_": "JSON"})
+    failed_checks: List[str] = Field(default_factory=list, sa_column_kwargs={"type_": "JSON"})
+    warnings: List[str] = Field(default_factory=list, sa_column_kwargs={"type_": "JSON"})
+    
+    # Estimated costs
+    estimated_total_cost: Optional[int] = None
+    estimated_build_cost: Optional[int] = None
+
+
+class LotScoreCreate(LotScoreBase):
+    pass
+
+
+class LotScore(LotScoreBase, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    
+    # Relationships
+    lot: Optional[Lot] = Relationship(back_populates="scores")
+
+
+# API response models
+class LotRead(LotBase):
+    id: int
+    created_at: datetime
+    updated_at: datetime
+    last_seen: datetime
+
+
+class LotWithZoning(LotRead):
+    zoning_data: List[ZoningData] = []
+
+
+class LotWithScore(LotRead):
+    latest_score: Optional[LotScore] = None
+    zoning_data: List[ZoningData] = []
+
+
+class ScoreReport(SQLModel):
+    """Summary report for scoring results"""
+    total_lots: int
+    passed_lots: int
+    failed_lots: int
+    pending_lots: int
+    average_score: float
+    top_lots: List[LotWithScore]
+
+
+# Import enhanced bungalow court models
+from app.models.bungalow_court import (
+    BungalowCourtAnalysis, BungalowCourtAnalysisCreate, BungalowCourtAnalysisRead,
+    BungalowCourtWithDetails, VALoanEligibility, VALoanEligibilityCreate,
+    Lender, LenderCreate, LenderUpdate, LenderRead, LenderMatch, LenderMatchCreate,
+    LenderMatchRead, ApplicationTracker, ApplicationTrackerCreate, ApplicationTrackerUpdate,
+    ApplicationTrackerRead, DevelopmentType, ApplicationStatus, LenderType, VALoanType,
+    LenderSearchFilters, FinancialAnalysisRequest, FinancialAnalysisResponse,
+    ZoningComplianceRequest, ZoningComplianceResponse
+)
+
+
+# Add enhanced lot model for API responses
+class LotWithBungalowAnalysis(LotRead):
+    """Lot with associated bungalow court analyses"""
+    latest_score: Optional[LotScore] = None
+    zoning_data: List[ZoningData] = []
+    bungalow_analyses: List[BungalowCourtWithDetails] = []
