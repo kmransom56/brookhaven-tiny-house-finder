@@ -1,0 +1,49 @@
+# AGENTS.md
+
+## Cursor Cloud specific instructions
+
+### Overview
+
+This is a Python/FastAPI application: **Brookhaven Tiny House Lot Finder / Bungalow Court Analyzer**. It finds, scores, and analyzes real estate lots for tiny house construction in Brookhaven, GA. Uses SQLite (embedded, no separate DB process), ArcGIS integration, VA loan rules engine, and web scraping.
+
+### Running the application
+
+```bash
+source .venv/bin/activate
+uvicorn main:app --host 0.0.0.0 --port 8000 --log-level info
+```
+
+Do **not** use `python main.py` in dev — it enables `--reload` which triggers an infinite loop from the log file being written to the project directory. Use `uvicorn` directly without `--reload`.
+
+- Frontend dashboard: `http://localhost:8000`
+- Swagger API docs: `http://localhost:8000/docs`
+- Health check: `http://localhost:8000/api/v1/health`
+
+### Running tests
+
+```bash
+source .venv/bin/activate
+pytest tests/ --no-cov --timeout=60
+```
+
+Several test files have pre-existing issues and will error during collection:
+- `tests/validation/test_security_validation.py` — Python syntax error (unterminated string literal)
+- `tests/unit/test_web_scraping.py` — imports `RateLimiter` which doesn't exist in the scraper module
+- `tests/validation/test_security_fixes.py` — uses Pydantic v1 `field`/`config` parameters incompatible with Pydantic v2
+- `tests/integration/test_docker_integration.py` and `test_api_endpoints.py` — import issues from the above
+
+To run tests that reliably pass:
+```bash
+pytest tests/unit/test_arcgis_client.py tests/unit/test_rules_engine.py tests/unit/test_va_loan_calculations.py tests/integration/test_database_connectivity.py tests/integration/test_system_integration.py tests/scenarios/ --no-cov --timeout=60
+```
+
+### Lint checks
+
+Per the root README/user rules, run in order: `black`, `flake8`, `py_compile`. See the root-level AGENTS.md user rules for exact commands. Existing code has pre-existing formatting issues.
+
+### Key gotchas
+
+- **numpy/lxml/shapely versions**: The pinned versions in `requirements.txt` (`numpy==1.25.2`, `lxml==4.9.3`, `shapely==2.0.2`) are incompatible with Python 3.12. The venv installs compatible newer versions instead.
+- **DATABASE_URL**: The `.env.example` uses `sqlite:///` but the app requires `sqlite+aiosqlite:///` for async support. The `.env` has been corrected.
+- **SQLite limitations**: aiosqlite only executes one SQL statement at a time (no multi-statement batches). Connection pooling params (`pool_size`, `max_overflow`) are not supported for SQLite engines.
+- **Pydantic v2**: The codebase was written for Pydantic v1 but runs with v2. Validators use `@field_validator` / `@model_validator` (fixed). Some deprecation warnings remain.

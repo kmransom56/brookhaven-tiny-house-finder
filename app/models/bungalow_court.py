@@ -2,6 +2,7 @@
 Enhanced models for Bungalow Court analysis and lender matching functionality
 """
 from sqlmodel import SQLModel, Field, Relationship
+from sqlalchemy import Column, JSON
 from datetime import datetime
 from typing import Optional, List, Dict, Any
 from enum import Enum
@@ -49,9 +50,9 @@ class BungalowCourtAnalysisBase(SQLModel):
     total_development_sqft: int
     estimated_rental_income: Optional[int] = None  # Monthly rental income
     debt_service_coverage_ratio: Optional[float] = None
-    cash_flow_projection: Dict[str, Any] = Field(default_factory=dict, sa_column_kwargs={"type_": "JSON"})
-    development_cost_breakdown: Dict[str, Any] = Field(default_factory=dict, sa_column_kwargs={"type_": "JSON"})
-    zoning_compliance: Dict[str, Any] = Field(default_factory=dict, sa_column_kwargs={"type_": "JSON"})
+    cash_flow_projection: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    development_cost_breakdown: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    zoning_compliance: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
 
 
 class BungalowCourtAnalysisCreate(BungalowCourtAnalysisBase):
@@ -66,6 +67,8 @@ class BungalowCourtAnalysis(BungalowCourtAnalysisBase, table=True):
     # Relationships
     lot: Optional["Lot"] = Relationship(back_populates="bungalow_analyses")
     va_loan_eligibility: List["VALoanEligibility"] = Relationship(back_populates="bungalow_analysis")
+    lender_matches: List["LenderMatch"] = Relationship(back_populates="bungalow_analysis")
+    application_trackers: List["ApplicationTracker"] = Relationship(back_populates="bungalow_analysis")
 
 
 # VA Loan Eligibility with multi-unit support
@@ -82,8 +85,8 @@ class VALoanEligibilityBase(SQLModel):
     insurance_annual: Optional[int] = None
     hoa_monthly: Optional[int] = None
     eligible: bool = Field(default=False)
-    eligibility_factors: Dict[str, Any] = Field(default_factory=dict, sa_column_kwargs={"type_": "JSON"})
-    restrictions: List[str] = Field(default_factory=list, sa_column_kwargs={"type_": "JSON"})
+    eligibility_factors: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    restrictions: List[str] = Field(default_factory=list, sa_column=Column(JSON))
 
 
 class VALoanEligibilityCreate(VALoanEligibilityBase):
@@ -112,10 +115,10 @@ class LenderBase(SQLModel):
     interest_rate_range_high: Optional[float] = None
     points_typical: Optional[float] = None
     closing_cost_estimate: Optional[int] = None
-    service_areas: List[str] = Field(default_factory=list, sa_column_kwargs={"type_": "JSON"})
-    contact_info: Dict[str, str] = Field(default_factory=dict, sa_column_kwargs={"type_": "JSON"})
-    requirements: Dict[str, Any] = Field(default_factory=dict, sa_column_kwargs={"type_": "JSON"})
-    loan_programs: List[str] = Field(default_factory=list, sa_column_kwargs={"type_": "JSON"})
+    service_areas: List[str] = Field(default_factory=list, sa_column=Column(JSON))
+    contact_info: Dict[str, str] = Field(default_factory=dict, sa_column=Column(JSON))
+    requirements: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    loan_programs: List[str] = Field(default_factory=list, sa_column=Column(JSON))
     processing_time_days: Optional[int] = None
     customer_rating: Optional[float] = Field(default=None, ge=0, le=5)
     notes: Optional[str] = None
@@ -148,6 +151,7 @@ class Lender(LenderBase, table=True):
     
     # Relationships
     lender_matches: List["LenderMatch"] = Relationship(back_populates="lender")
+    application_trackers: List["ApplicationTracker"] = Relationship(back_populates="lender")
 
 
 # Lender matching results
@@ -155,8 +159,8 @@ class LenderMatchBase(SQLModel):
     bungalow_analysis_id: int = Field(foreign_key="bungalowcourtanalysis.id")
     lender_id: int = Field(foreign_key="lender.id")
     match_score: float = Field(ge=0, le=100)
-    match_reasons: List[str] = Field(default_factory=list, sa_column_kwargs={"type_": "JSON"})
-    disqualifying_factors: List[str] = Field(default_factory=list, sa_column_kwargs={"type_": "JSON"})
+    match_reasons: List[str] = Field(default_factory=list, sa_column=Column(JSON))
+    disqualifying_factors: List[str] = Field(default_factory=list, sa_column=Column(JSON))
     estimated_rate: Optional[float] = None
     estimated_points: Optional[float] = None
     estimated_closing_costs: Optional[int] = None
@@ -187,10 +191,10 @@ class ApplicationTrackerBase(SQLModel):
     estimated_closing_date: Optional[datetime] = None
     application_number: Optional[str] = None
     loan_officer_contact: Optional[str] = None
-    required_documents: List[str] = Field(default_factory=list, sa_column_kwargs={"type_": "JSON"})
-    submitted_documents: List[str] = Field(default_factory=list, sa_column_kwargs={"type_": "JSON"})
-    conditions: List[str] = Field(default_factory=list, sa_column_kwargs={"type_": "JSON"})
-    timeline_milestones: Dict[str, Any] = Field(default_factory=dict, sa_column_kwargs={"type_": "JSON"})
+    required_documents: List[str] = Field(default_factory=list, sa_column=Column(JSON))
+    submitted_documents: List[str] = Field(default_factory=list, sa_column=Column(JSON))
+    conditions: List[str] = Field(default_factory=list, sa_column=Column(JSON))
+    timeline_milestones: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     notes: Optional[str] = None
 
 

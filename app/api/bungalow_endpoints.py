@@ -1,3 +1,44 @@
+"""
+Enhanced API endpoints for bungalow court development analysis and lender matching
+"""
+from fastapi import APIRouter, Depends, HTTPException, Query, BackgroundTasks, Request, Path
+from fastapi.responses import JSONResponse
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+from sqlmodel import select, and_, desc, func
+from typing import List, Optional, Dict
+import logging
+from datetime import datetime, timedelta
+import time
+import asyncio
+
+from app.core.database import get_session_dependency
+from app.models import (
+    Lot, BungalowCourtAnalysis, BungalowCourtAnalysisCreate, BungalowCourtAnalysisRead,
+    BungalowCourtWithDetails, VALoanEligibility, VALoanEligibilityCreate,
+    Lender, LenderCreate, LenderUpdate, LenderRead, LenderMatch, LenderMatchRead,
+    ApplicationTracker, ApplicationTrackerCreate, ApplicationTrackerUpdate, ApplicationTrackerRead,
+    DevelopmentType, ApplicationStatus, LenderType, LotWithBungalowAnalysis
+)
+from app.models.bungalow_court import (
+    FinancialAnalysisRequest, FinancialAnalysisResponse, ZoningComplianceRequest,
+    ZoningComplianceResponse, LenderSearchFilters
+)
+from app.services.bungalow_rules_engine import enhanced_rules_engine
+from app.services.lender_service import lender_service
+from app.services.arcgis_client import gis_client
+from app.services.email_service import notification_service
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/bungalow", tags=["Bungalow Court"])
+
+
+def get_correlation_id(request: Request) -> str:
+    """Get correlation ID from request"""
+    return getattr(request.state, 'correlation_id', 'N/A')
+
+
 @router.get("/lenders_simple", tags=["Lenders"])
 async def get_lenders_simple(
     http_request: Request = None,
@@ -90,45 +131,7 @@ async def get_lenders_simple(
         
     except Exception as e:
         logger.error(f"Error getting lenders: {e}", extra={'correlation_id': correlation_id})
-        raise HTTPException(status_code=500, detail="Failed to retrieve lenders")"""
-Enhanced API endpoints for bungalow court development analysis and lender matching
-"""
-from fastapi import APIRouter, Depends, HTTPException, Query, BackgroundTasks, Request, Path
-from fastapi.responses import JSONResponse
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
-from sqlmodel import select, and_, desc, func
-from typing import List, Optional, Dict
-import logging
-from datetime import datetime, timedelta
-import time
-import asyncio
-
-from app.core.database import get_session_dependency
-from app.models import (
-    Lot, BungalowCourtAnalysis, BungalowCourtAnalysisCreate, BungalowCourtAnalysisRead,
-    BungalowCourtWithDetails, VALoanEligibility, VALoanEligibilityCreate,
-    Lender, LenderCreate, LenderUpdate, LenderRead, LenderMatch, LenderMatchRead,
-    ApplicationTracker, ApplicationTrackerCreate, ApplicationTrackerUpdate, ApplicationTrackerRead,
-    DevelopmentType, ApplicationStatus, LenderType, LotWithBungalowAnalysis
-)
-from app.models.bungalow_court import (
-    FinancialAnalysisRequest, FinancialAnalysisResponse, ZoningComplianceRequest,
-    ZoningComplianceResponse, LenderSearchFilters
-)
-from app.services.bungalow_rules_engine import enhanced_rules_engine
-from app.services.lender_service import lender_service
-from app.services.arcgis_client import gis_client
-from app.services.email_service import notification_service
-
-logger = logging.getLogger(__name__)
-
-router = APIRouter(prefix="/bungalow", tags=["Bungalow Court"])
-
-
-def get_correlation_id(request: Request) -> str:
-    """Get correlation ID from request"""
-    return getattr(request.state, 'correlation_id', 'N/A')
+        raise HTTPException(status_code=500, detail="Failed to retrieve lenders")
 
 
 @router.post("/analyze_lot_simple", tags=["Analysis"])
@@ -245,13 +248,13 @@ async def analyze_lot_for_bungalow_court(
     http_request: Request,
     session: AsyncSession = Depends(get_session_dependency)
 ):
-    \"\"\"
+    """
     Comprehensive analysis of a lot for bungalow court development
-    \"\"\"
+    """
     correlation_id = get_correlation_id(http_request)
     
     try:
-        logger.info(f\"Starting bungalow court analysis for lot {request.lot_id}\", 
+        logger.info(f"Starting bungalow court analysis for lot {request.lot_id}", 
                    extra={'correlation_id': correlation_id})
         
         # Get lot and zoning data
@@ -265,7 +268,7 @@ async def analyze_lot_for_bungalow_court(
         lot = lot_result.first()
         
         if not lot:
-            raise HTTPException(status_code=404, detail=\"Lot not found\")
+            raise HTTPException(status_code=404, detail="Lot not found")
         
         # Get latest zoning data
         zoning_data = None
@@ -287,13 +290,13 @@ async def analyze_lot_for_bungalow_court(
                         overlay_district=zoning_info.overlay_district,
                         lot_area_sqft=zoning_info.lot_area_sqft,
                         parcel_id=zoning_info.parcel_id,
-                        raw_response=str(zoning_info.raw_data) if zoning_info.raw_data else \"{}\"
+                        raw_response=str(zoning_info.raw_data) if zoning_info.raw_data else "{}"
                     )
                     session.add(zoning_data)
                     await session.commit()
                     
             except asyncio.TimeoutError:
-                logger.warning(\"ArcGIS query timed out\", extra={'correlation_id': correlation_id})
+                logger.warning("ArcGIS query timed out", extra={'correlation_id': correlation_id})
         
         # Run bungalow court analysis
         scoring_result = await enhanced_rules_engine.evaluate_bungalow_court_development(
@@ -313,8 +316,8 @@ async def analyze_lot_for_bungalow_court(
             recommended_loan_amount=int(scoring_result.financial_metrics.get('loan_amount', 0)),
             estimated_monthly_payment=int(scoring_result.financial_metrics.get('annual_debt_service', 0) / 12),
             break_even_analysis={
-                \"months_to_break_even\": 24,  # Simplified
-                \"total_cash_required\": int(scoring_result.financial_metrics.get('cash_investment', 0))
+                "months_to_break_even": 24,  # Simplified
+                "total_cash_required": int(scoring_result.financial_metrics.get('cash_investment', 0))
             },
             risk_factors=scoring_result.failed_checks + scoring_result.warnings,
             va_loan_compatible=scoring_result.va_loan_eligible,
@@ -331,16 +334,16 @@ async def analyze_lot_for_bungalow_court(
             estimated_rental_income=request.expected_monthly_rent_per_unit * request.unit_count,
             debt_service_coverage_ratio=financial_analysis.debt_service_coverage_ratio,
             cash_flow_projection={
-                \"monthly_noi\": financial_analysis.monthly_net_operating_income,
-                \"annual_noi\": financial_analysis.annual_net_operating_income,
-                \"cash_on_cash_return\": financial_analysis.cash_on_cash_return
+                "monthly_noi": financial_analysis.monthly_net_operating_income,
+                "annual_noi": financial_analysis.annual_net_operating_income,
+                "cash_on_cash_return": financial_analysis.cash_on_cash_return
             },
             development_cost_breakdown=financial_analysis.cost_breakdown,
             zoning_compliance={
-                \"compliant\": scoring_result.zoning_compliant,
-                \"score\": scoring_result.total_score,
-                \"passed_checks\": scoring_result.passed_checks,
-                \"failed_checks\": scoring_result.failed_checks
+                "compliant": scoring_result.zoning_compliant,
+                "score": scoring_result.total_score,
+                "passed_checks": scoring_result.passed_checks,
+                "failed_checks": scoring_result.failed_checks
             }
         )
         
@@ -356,7 +359,7 @@ async def analyze_lot_for_bungalow_court(
                     session, bungalow_analysis, financial_analysis
                 )
             except Exception as e:
-                logger.error(f\"Error calculating VA eligibility: {e}\", extra={'correlation_id': correlation_id})
+                logger.error(f"Error calculating VA eligibility: {e}", extra={'correlation_id': correlation_id})
         
         # Find matching lenders
         lender_matches = []
@@ -365,7 +368,7 @@ async def analyze_lot_for_bungalow_court(
                 session, bungalow_analysis, financial_analysis, max_results=5
             )
         except Exception as e:
-            logger.error(f\"Error finding lenders: {e}\", extra={'correlation_id': correlation_id})
+            logger.error(f"Error finding lenders: {e}", extra={'correlation_id': correlation_id})
         
         # Prepare response
         response = BungalowCourtWithDetails(
@@ -375,7 +378,7 @@ async def analyze_lot_for_bungalow_court(
             application_trackers=[]
         )
         
-        logger.info(f\"Completed bungalow analysis {bungalow_analysis.id}: score {scoring_result.total_score:.1f}\",
+        logger.info(f"Completed bungalow analysis {bungalow_analysis.id}: score {scoring_result.total_score:.1f}",
                    extra={'correlation_id': correlation_id})
         
         return response
@@ -383,25 +386,25 @@ async def analyze_lot_for_bungalow_court(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f\"Error analyzing lot for bungalow court: {e}\",
+        logger.error(f"Error analyzing lot for bungalow court: {e}",
                     extra={'correlation_id': correlation_id}, exc_info=True)
         raise HTTPException(
             status_code=500,
             detail={
-                \"error\": \"Internal server error\",
-                \"message\": \"Failed to analyze lot for bungalow court development\",
-                \"correlation_id\": correlation_id
+                "error": "Internal server error",
+                "message": "Failed to analyze lot for bungalow court development",
+                "correlation_id": correlation_id
             }
         )
 
 
-@router.get(\"/analysis/{analysis_id}\", response_model=BungalowCourtWithDetails, tags=[\"Analysis\"])
+@router.get("/analysis/{analysis_id}", response_model=BungalowCourtWithDetails, tags=["Analysis"])
 async def get_bungalow_analysis(
-    analysis_id: int = Path(..., description=\"Bungalow court analysis ID\"),
+    analysis_id: int = Path(..., description="Bungalow court analysis ID"),
     http_request: Request = None,
     session: AsyncSession = Depends(get_session_dependency)
 ):
-    \"\"\"Get detailed bungalow court analysis by ID\"\"\"
+    """Get detailed bungalow court analysis by ID"""
     correlation_id = get_correlation_id(http_request)
     
     try:
@@ -419,7 +422,7 @@ async def get_bungalow_analysis(
         analysis = result.first()
         
         if not analysis:
-            raise HTTPException(status_code=404, detail=\"Analysis not found\")
+            raise HTTPException(status_code=404, detail="Analysis not found")
         
         return BungalowCourtWithDetails(
             **analysis.dict(),
@@ -431,18 +434,18 @@ async def get_bungalow_analysis(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f\"Error getting bungalow analysis {analysis_id}: {e}\",
+        logger.error(f"Error getting bungalow analysis {analysis_id}: {e}",
                     extra={'correlation_id': correlation_id})
-        raise HTTPException(status_code=500, detail=\"Failed to retrieve analysis\")
+        raise HTTPException(status_code=500, detail="Failed to retrieve analysis")
 
 
-@router.get(\"/lots/{lot_id}/analyses\", response_model=List[BungalowCourtAnalysisRead], tags=[\"Analysis\"])
+@router.get("/lots/{lot_id}/analyses", response_model=List[BungalowCourtAnalysisRead], tags=["Analysis"])
 async def get_lot_bungalow_analyses(
-    lot_id: int = Path(..., description=\"Lot ID\"),
+    lot_id: int = Path(..., description="Lot ID"),
     http_request: Request = None,
     session: AsyncSession = Depends(get_session_dependency)
 ):
-    \"\"\"Get all bungalow court analyses for a lot\"\"\"
+    """Get all bungalow court analyses for a lot"""
     correlation_id = get_correlation_id(http_request)
     
     try:
@@ -458,17 +461,17 @@ async def get_lot_bungalow_analyses(
         return [BungalowCourtAnalysisRead(**analysis.dict()) for analysis in analyses]
         
     except Exception as e:
-        logger.error(f\"Error getting lot analyses: {e}\", extra={'correlation_id': correlation_id})
-        raise HTTPException(status_code=500, detail=\"Failed to retrieve lot analyses\")
+        logger.error(f"Error getting lot analyses: {e}", extra={'correlation_id': correlation_id})
+        raise HTTPException(status_code=500, detail="Failed to retrieve lot analyses")
 
 
-@router.post(\"/zoning_compliance\", response_model=ZoningComplianceResponse, tags=[\"Zoning\"])
+@router.post("/zoning_compliance", response_model=ZoningComplianceResponse, tags=["Zoning"])
 async def check_zoning_compliance(
     request: ZoningComplianceRequest,
     http_request: Request,
     session: AsyncSession = Depends(get_session_dependency)
 ):
-    \"\"\"Check zoning compliance for bungalow court development\"\"\"
+    """Check zoning compliance for bungalow court development"""
     correlation_id = get_correlation_id(http_request)
     
     try:
@@ -483,7 +486,7 @@ async def check_zoning_compliance(
         lot = lot_result.first()
         
         if not lot:
-            raise HTTPException(status_code=404, detail=\"Lot not found\")
+            raise HTTPException(status_code=404, detail="Lot not found")
         
         # Get zoning data
         zoning_data = None
@@ -502,14 +505,326 @@ async def check_zoning_compliance(
             
             # Check basic zoning allowance
             if request.development_type == DevelopmentType.BUNGALOW_COURT:
-                if zoning == \"RSA\":
-                    compliance_details[\"base_zoning\"] = \"RSA allows cottage/bungalow court development\"
+                if zoning == "RSA":
+                    compliance_details["base_zoning"] = "RSA allows cottage/bungalow court development"
                     if request.unit_count > 6:
-                        required_variances.append(\"Unit count variance (>6 units in RSA)\")
-                        compliance_details[\"unit_count\"] = f\"{request.unit_count} units may exceed RSA guidelines\"
+                        required_variances.append("Unit count variance (>6 units in RSA)")
+                        compliance_details["unit_count"] = f"{request.unit_count} units may exceed RSA guidelines"
                         compliant = False
-                elif zoning.startswith(\"RM\"):
-                    compliance_details[\"base_zoning\"] = \"RM zoning allows multi-unit development\"
-                elif zoning in [\"RS-50\", \"RS-60\", \"RS-75\"]:
+                elif zoning.startswith("RM"):
+                    compliance_details["base_zoning"] = "RM zoning allows multi-unit development"
+                elif zoning in ["RS-50", "RS-60", "RS-75"]:
                     if request.unit_count > 4:
-                        required_variances.append(f\"Multi-unit variance for {zoning} (>4 units)\")\n                        compliant = False\n                    compliance_details[\"base_zoning\"] = f\"{zoning} may allow limited multi-unit with permits\"\n                else:\n                    required_variances.append(\"Rezoning to multi-unit district\")\n                    compliant = False\n                    compliance_details[\"base_zoning\"] = f\"Zoning {zoning} not suitable for multi-unit\"\n            \n            # Check density\n            if zoning_data.lot_area_sqft:\n                density = (request.unit_count / zoning_data.lot_area_sqft) * 43560\n                compliance_details[\"density\"] = f\"{density:.1f} units per acre\"\n                \n                if density > 24:  # High density threshold\n                    required_variances.append(\"Density variance (>24 units/acre)\")\n                    compliant = False\n            \n            # Check coverage\n            if zoning_data.lot_area_sqft and request.total_footprint_sqft:\n                coverage = request.total_footprint_sqft / zoning_data.lot_area_sqft\n                max_coverage = zoning_data.maximum_coverage or 0.3\n                compliance_details[\"lot_coverage\"] = f\"{coverage:.1%} coverage (max {max_coverage:.1%})\"\n                \n                if coverage > max_coverage:\n                    required_variances.append(\"Lot coverage variance\")\n                    compliant = False\n            \n            # Check parking\n            required_parking = request.unit_count * 1.5  # 1.5 spaces per unit\n            if request.parking_spaces_planned < required_parking:\n                required_variances.append(f\"Parking variance ({request.parking_spaces_planned} vs {required_parking} required)\")\n                compliant = False\n            \n            compliance_details[\"parking\"] = f\"{request.parking_spaces_planned} spaces planned, {required_parking} required\"\n        \n        else:\n            compliant = False\n            compliance_details[\"error\"] = \"No zoning data available\"\n            next_steps.append(\"Obtain zoning verification from city\")\n        \n        # Generate recommendations\n        if not compliant:\n            if required_variances:\n                recommendations.append(\"Consult with zoning attorney or land use planner\")\n                recommendations.append(\"Consider pre-application meeting with city planning\")\n                recommendations.append(\"Evaluate alternative development scenarios\")\n                \n                next_steps.extend([\n                    \"Schedule pre-application meeting with Brookhaven Planning\",\n                    \"Prepare variance application materials\",\n                    \"Engage neighbors and community for support\"\n                ])\n        else:\n            recommendations.append(\"Proceed with site plan development\")\n            recommendations.append(\"Apply for development permits\")\n            \n            next_steps.extend([\n                \"Prepare detailed site plan\",\n                \"Submit building permit applications\",\n                \"Schedule utility coordination meetings\"\n            ])\n        \n        # Estimate approval likelihood and timeline\n        if compliant:\n            approval_likelihood = \"high\"\n            timeline = \"6-12 months (permitting and construction)\"\n        elif len(required_variances) <= 2:\n            approval_likelihood = \"medium\"\n            timeline = \"12-18 months (variances + permitting)\"\n        else:\n            approval_likelihood = \"low\"\n            timeline = \"18-24 months (rezoning may be required)\"\n        \n        # Estimate costs\n        estimated_costs = {\n            \"planning_fees\": 5000 if compliant else 15000,\n            \"variance_fees\": 0 if compliant else len(required_variances) * 2500,\n            \"permit_fees\": request.unit_count * 3000,\n            \"professional_services\": 25000 if compliant else 50000\n        }\n        \n        return ZoningComplianceResponse(\n            compliant=compliant,\n            compliance_details=compliance_details,\n            required_variances=required_variances,\n            approval_likelihood=approval_likelihood,\n            estimated_approval_timeline=timeline,\n            estimated_costs=estimated_costs,\n            recommendations=recommendations,\n            next_steps=next_steps\n        )\n        \n    except HTTPException:\n        raise\n    except Exception as e:\n        logger.error(f\"Error checking zoning compliance: {e}\", extra={'correlation_id': correlation_id})\n        raise HTTPException(status_code=500, detail=\"Failed to check zoning compliance\")\n\n\n@router.get(\"/lenders\", response_model=List[LenderRead], tags=[\"Lenders\"])\nasync def search_lenders(\n    lender_type: Optional[LenderType] = Query(None, description=\"Filter by lender type\"),\n    va_approved: Optional[bool] = Query(None, description=\"Filter by VA approval status\"),\n    specializes_multi_unit: Optional[bool] = Query(None, description=\"Filter by multi-unit specialization\"),\n    specializes_tiny_homes: Optional[bool] = Query(None, description=\"Filter by tiny home specialization\"),\n    specializes_construction: Optional[bool] = Query(None, description=\"Filter by construction specialization\"),\n    min_loan_amount: Optional[int] = Query(None, description=\"Minimum loan amount\"),\n    max_loan_amount: Optional[int] = Query(None, description=\"Maximum loan amount\"),\n    service_area: Optional[str] = Query(None, description=\"Service area (e.g., 'Georgia')\"),\n    min_rating: Optional[float] = Query(None, ge=0, le=5, description=\"Minimum customer rating\"),\n    active_only: bool = Query(True, description=\"Include only active lenders\"),\n    offset: int = Query(0, ge=0, description=\"Result offset\"),\n    limit: int = Query(20, ge=1, le=100, description=\"Result limit\"),\n    http_request: Request = None,\n    session: AsyncSession = Depends(get_session_dependency)\n):\n    \"\"\"Search lenders with comprehensive filters\"\"\"\n    correlation_id = get_correlation_id(http_request)\n    \n    try:\n        filters = LenderSearchFilters(\n            lender_type=lender_type,\n            va_approved=va_approved,\n            specializes_multi_unit=specializes_multi_unit,\n            specializes_tiny_homes=specializes_tiny_homes,\n            specializes_construction=specializes_construction,\n            min_loan_amount=min_loan_amount,\n            max_loan_amount=max_loan_amount,\n            service_area=service_area,\n            min_rating=min_rating,\n            active_only=active_only\n        )\n        \n        lenders = await lender_service.search_lenders(session, filters, offset, limit)\n        return [LenderRead(**lender.dict()) for lender in lenders]\n        \n    except Exception as e:\n        logger.error(f\"Error searching lenders: {e}\", extra={'correlation_id': correlation_id})\n        raise HTTPException(status_code=500, detail=\"Failed to search lenders\")\n\n\n@router.post(\"/lenders\", response_model=LenderRead, tags=[\"Lenders\"])\nasync def add_lender(\n    lender_data: LenderCreate,\n    http_request: Request,\n    session: AsyncSession = Depends(get_session_dependency)\n):\n    \"\"\"Add a new lender to the database\"\"\"\n    correlation_id = get_correlation_id(http_request)\n    \n    try:\n        lender = await lender_service.add_lender(session, lender_data)\n        return LenderRead(**lender.dict())\n        \n    except Exception as e:\n        logger.error(f\"Error adding lender: {e}\", extra={'correlation_id': correlation_id})\n        raise HTTPException(status_code=500, detail=\"Failed to add lender\")\n\n\n@router.put(\"/lenders/{lender_id}\", response_model=LenderRead, tags=[\"Lenders\"])\nasync def update_lender(\n    lender_id: int = Path(..., description=\"Lender ID\"),\n    lender_update: LenderUpdate = None,\n    http_request: Request = None,\n    session: AsyncSession = Depends(get_session_dependency)\n):\n    \"\"\"Update an existing lender\"\"\"\n    correlation_id = get_correlation_id(http_request)\n    \n    try:\n        lender = await lender_service.update_lender(session, lender_id, lender_update)\n        return LenderRead(**lender.dict())\n        \n    except ValueError as e:\n        raise HTTPException(status_code=404, detail=str(e))\n    except Exception as e:\n        logger.error(f\"Error updating lender {lender_id}: {e}\", extra={'correlation_id': correlation_id})\n        raise HTTPException(status_code=500, detail=\"Failed to update lender\")\n\n\n@router.post(\"/applications\", response_model=ApplicationTrackerRead, tags=[\"Applications\"])\nasync def track_application(\n    application_data: ApplicationTrackerCreate,\n    http_request: Request,\n    session: AsyncSession = Depends(get_session_dependency)\n):\n    \"\"\"Create a new loan application tracker\"\"\"\n    correlation_id = get_correlation_id(http_request)\n    \n    try:\n        application = await lender_service.track_application(\n            session,\n            application_data.bungalow_analysis_id,\n            application_data.lender_id,\n            application_data\n        )\n        \n        return ApplicationTrackerRead(**application.dict())\n        \n    except Exception as e:\n        logger.error(f\"Error tracking application: {e}\", extra={'correlation_id': correlation_id})\n        raise HTTPException(status_code=500, detail=\"Failed to track application\")\n\n\n@router.put(\"/applications/{application_id}\", response_model=ApplicationTrackerRead, tags=[\"Applications\"])\nasync def update_application_status(\n    application_id: int = Path(..., description=\"Application tracker ID\"),\n    status_update: ApplicationTrackerUpdate = None,\n    http_request: Request = None,\n    session: AsyncSession = Depends(get_session_dependency)\n):\n    \"\"\"Update loan application status\"\"\"\n    correlation_id = get_correlation_id(http_request)\n    \n    try:\n        application = await lender_service.update_application_status(\n            session, application_id, status_update\n        )\n        \n        return ApplicationTrackerRead(**application.dict())\n        \n    except ValueError as e:\n        raise HTTPException(status_code=404, detail=str(e))\n    except Exception as e:\n        logger.error(f\"Error updating application {application_id}: {e}\", extra={'correlation_id': correlation_id})\n        raise HTTPException(status_code=500, detail=\"Failed to update application\")\n\n\n@router.get(\"/applications/analysis/{analysis_id}\", response_model=List[ApplicationTrackerRead], tags=[\"Applications\"])\nasync def get_applications_by_analysis(\n    analysis_id: int = Path(..., description=\"Bungalow analysis ID\"),\n    http_request: Request = None,\n    session: AsyncSession = Depends(get_session_dependency)\n):\n    \"\"\"Get all applications for a bungalow analysis\"\"\"\n    correlation_id = get_correlation_id(http_request)\n    \n    try:\n        applications = await lender_service.get_applications_by_analysis(\n            session, analysis_id\n        )\n        \n        return [ApplicationTrackerRead(**app.dict(), lender=app.lender) for app in applications]\n        \n    except Exception as e:\n        logger.error(f\"Error getting applications for analysis {analysis_id}: {e}\", \n                    extra={'correlation_id': correlation_id})\n        raise HTTPException(status_code=500, detail=\"Failed to retrieve applications\")\n\n\n@router.get(\"/lots/{lot_id}/enhanced\", response_model=LotWithBungalowAnalysis, tags=[\"Enhanced Lot View\"])\nasync def get_enhanced_lot_view(\n    lot_id: int = Path(..., description=\"Lot ID\"),\n    http_request: Request = None,\n    session: AsyncSession = Depends(get_session_dependency)\n):\n    \"\"\"Get enhanced lot view with all bungalow court analyses\"\"\"\n    correlation_id = get_correlation_id(http_request)\n    \n    try:\n        # Get lot with all related data\n        lot_query = (\n            select(Lot)\n            .options(\n                selectinload(Lot.zoning_data),\n                selectinload(Lot.scores),\n                selectinload(Lot.bungalow_analyses).selectinload(BungalowCourtAnalysis.va_loan_eligibility),\n                selectinload(Lot.bungalow_analyses).selectinload(BungalowCourtAnalysis.lender_matches).selectinload(LenderMatch.lender),\n                selectinload(Lot.bungalow_analyses).selectinload(BungalowCourtAnalysis.application_trackers).selectinload(ApplicationTracker.lender)\n            )\n            .where(Lot.id == lot_id)\n        )\n        \n        result = await session.exec(lot_query)\n        lot = result.first()\n        \n        if not lot:\n            raise HTTPException(status_code=404, detail=\"Lot not found\")\n        \n        # Get latest score\n        latest_score = None\n        if lot.scores:\n            latest_score = max(lot.scores, key=lambda s: s.created_at)\n        \n        # Convert bungalow analyses to detailed view\n        bungalow_analyses_detailed = []\n        for analysis in lot.bungalow_analyses:\n            bungalow_analyses_detailed.append(BungalowCourtWithDetails(\n                **analysis.dict(),\n                va_loan_eligibility=list(analysis.va_loan_eligibility),\n                lender_matches=[\n                    LenderMatchRead(**lm.dict(), lender=lm.lender) \n                    for lm in analysis.lender_matches\n                ],\n                application_trackers=[\n                    ApplicationTrackerRead(**at.dict(), lender=at.lender) \n                    for at in analysis.application_trackers\n                ]\n            ))\n        \n        return LotWithBungalowAnalysis(\n            **lot.dict(),\n            latest_score=latest_score,\n            zoning_data=list(lot.zoning_data),\n            bungalow_analyses=bungalow_analyses_detailed\n        )\n        \n    except HTTPException:\n        raise\n    except Exception as e:\n        logger.error(f\"Error getting enhanced lot view for {lot_id}: {e}\", \n                    extra={'correlation_id': correlation_id})\n        raise HTTPException(status_code=500, detail=\"Failed to retrieve enhanced lot view\")"
+                        required_variances.append(f"Multi-unit variance for {zoning} (>4 units)")
+                        compliant = False
+                    compliance_details["base_zoning"] = f"{zoning} may allow limited multi-unit with permits"
+                else:
+                    required_variances.append("Rezoning to multi-unit district")
+                    compliant = False
+                    compliance_details["base_zoning"] = f"Zoning {zoning} not suitable for multi-unit"
+            
+            # Check density
+            if zoning_data.lot_area_sqft:
+                density = (request.unit_count / zoning_data.lot_area_sqft) * 43560
+                compliance_details["density"] = f"{density:.1f} units per acre"
+                
+                if density > 24:  # High density threshold
+                    required_variances.append("Density variance (>24 units/acre)")
+                    compliant = False
+            
+            # Check coverage
+            if zoning_data.lot_area_sqft and request.total_footprint_sqft:
+                coverage = request.total_footprint_sqft / zoning_data.lot_area_sqft
+                max_coverage = zoning_data.maximum_coverage or 0.3
+                compliance_details["lot_coverage"] = f"{coverage:.1%} coverage (max {max_coverage:.1%})"
+                
+                if coverage > max_coverage:
+                    required_variances.append("Lot coverage variance")
+                    compliant = False
+            
+            # Check parking
+            required_parking = request.unit_count * 1.5  # 1.5 spaces per unit
+            if request.parking_spaces_planned < required_parking:
+                required_variances.append(f"Parking variance ({request.parking_spaces_planned} vs {required_parking} required)")
+                compliant = False
+            
+            compliance_details["parking"] = f"{request.parking_spaces_planned} spaces planned, {required_parking} required"
+        
+        else:
+            compliant = False
+            compliance_details["error"] = "No zoning data available"
+            next_steps.append("Obtain zoning verification from city")
+        
+        # Generate recommendations
+        if not compliant:
+            if required_variances:
+                recommendations.append("Consult with zoning attorney or land use planner")
+                recommendations.append("Consider pre-application meeting with city planning")
+                recommendations.append("Evaluate alternative development scenarios")
+                
+                next_steps.extend([
+                    "Schedule pre-application meeting with Brookhaven Planning",
+                    "Prepare variance application materials",
+                    "Engage neighbors and community for support"
+                ])
+        else:
+            recommendations.append("Proceed with site plan development")
+            recommendations.append("Apply for development permits")
+            
+            next_steps.extend([
+                "Prepare detailed site plan",
+                "Submit building permit applications",
+                "Schedule utility coordination meetings"
+            ])
+        
+        # Estimate approval likelihood and timeline
+        if compliant:
+            approval_likelihood = "high"
+            timeline = "6-12 months (permitting and construction)"
+        elif len(required_variances) <= 2:
+            approval_likelihood = "medium"
+            timeline = "12-18 months (variances + permitting)"
+        else:
+            approval_likelihood = "low"
+            timeline = "18-24 months (rezoning may be required)"
+        
+        # Estimate costs
+        estimated_costs = {
+            "planning_fees": 5000 if compliant else 15000,
+            "variance_fees": 0 if compliant else len(required_variances) * 2500,
+            "permit_fees": request.unit_count * 3000,
+            "professional_services": 25000 if compliant else 50000
+        }
+        
+        return ZoningComplianceResponse(
+            compliant=compliant,
+            compliance_details=compliance_details,
+            required_variances=required_variances,
+            approval_likelihood=approval_likelihood,
+            estimated_approval_timeline=timeline,
+            estimated_costs=estimated_costs,
+            recommendations=recommendations,
+            next_steps=next_steps
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error checking zoning compliance: {e}", extra={'correlation_id': correlation_id})
+        raise HTTPException(status_code=500, detail="Failed to check zoning compliance")
+
+
+@router.get("/lenders", response_model=List[LenderRead], tags=["Lenders"])
+async def search_lenders(
+    lender_type: Optional[LenderType] = Query(None, description="Filter by lender type"),
+    va_approved: Optional[bool] = Query(None, description="Filter by VA approval status"),
+    specializes_multi_unit: Optional[bool] = Query(None, description="Filter by multi-unit specialization"),
+    specializes_tiny_homes: Optional[bool] = Query(None, description="Filter by tiny home specialization"),
+    specializes_construction: Optional[bool] = Query(None, description="Filter by construction specialization"),
+    min_loan_amount: Optional[int] = Query(None, description="Minimum loan amount"),
+    max_loan_amount: Optional[int] = Query(None, description="Maximum loan amount"),
+    service_area: Optional[str] = Query(None, description="Service area (e.g., 'Georgia')"),
+    min_rating: Optional[float] = Query(None, ge=0, le=5, description="Minimum customer rating"),
+    active_only: bool = Query(True, description="Include only active lenders"),
+    offset: int = Query(0, ge=0, description="Result offset"),
+    limit: int = Query(20, ge=1, le=100, description="Result limit"),
+    http_request: Request = None,
+    session: AsyncSession = Depends(get_session_dependency)
+):
+    """Search lenders with comprehensive filters"""
+    correlation_id = get_correlation_id(http_request)
+    
+    try:
+        filters = LenderSearchFilters(
+            lender_type=lender_type,
+            va_approved=va_approved,
+            specializes_multi_unit=specializes_multi_unit,
+            specializes_tiny_homes=specializes_tiny_homes,
+            specializes_construction=specializes_construction,
+            min_loan_amount=min_loan_amount,
+            max_loan_amount=max_loan_amount,
+            service_area=service_area,
+            min_rating=min_rating,
+            active_only=active_only
+        )
+        
+        lenders = await lender_service.search_lenders(session, filters, offset, limit)
+        return [LenderRead(**lender.dict()) for lender in lenders]
+        
+    except Exception as e:
+        logger.error(f"Error searching lenders: {e}", extra={'correlation_id': correlation_id})
+        raise HTTPException(status_code=500, detail="Failed to search lenders")
+
+
+@router.post("/lenders", response_model=LenderRead, tags=["Lenders"])
+async def add_lender(
+    lender_data: LenderCreate,
+    http_request: Request,
+    session: AsyncSession = Depends(get_session_dependency)
+):
+    """Add a new lender to the database"""
+    correlation_id = get_correlation_id(http_request)
+    
+    try:
+        lender = await lender_service.add_lender(session, lender_data)
+        return LenderRead(**lender.dict())
+        
+    except Exception as e:
+        logger.error(f"Error adding lender: {e}", extra={'correlation_id': correlation_id})
+        raise HTTPException(status_code=500, detail="Failed to add lender")
+
+
+@router.put("/lenders/{lender_id}", response_model=LenderRead, tags=["Lenders"])
+async def update_lender(
+    lender_id: int = Path(..., description="Lender ID"),
+    lender_update: LenderUpdate = None,
+    http_request: Request = None,
+    session: AsyncSession = Depends(get_session_dependency)
+):
+    """Update an existing lender"""
+    correlation_id = get_correlation_id(http_request)
+    
+    try:
+        lender = await lender_service.update_lender(session, lender_id, lender_update)
+        return LenderRead(**lender.dict())
+        
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:
+        logger.error(f"Error updating lender {lender_id}: {e}", extra={'correlation_id': correlation_id})
+        raise HTTPException(status_code=500, detail="Failed to update lender")
+
+
+@router.post("/applications", response_model=ApplicationTrackerRead, tags=["Applications"])
+async def track_application(
+    application_data: ApplicationTrackerCreate,
+    http_request: Request,
+    session: AsyncSession = Depends(get_session_dependency)
+):
+    """Create a new loan application tracker"""
+    correlation_id = get_correlation_id(http_request)
+    
+    try:
+        application = await lender_service.track_application(
+            session,
+            application_data.bungalow_analysis_id,
+            application_data.lender_id,
+            application_data
+        )
+        
+        return ApplicationTrackerRead(**application.dict())
+        
+    except Exception as e:
+        logger.error(f"Error tracking application: {e}", extra={'correlation_id': correlation_id})
+        raise HTTPException(status_code=500, detail="Failed to track application")
+
+
+@router.put("/applications/{application_id}", response_model=ApplicationTrackerRead, tags=["Applications"])
+async def update_application_status(
+    application_id: int = Path(..., description="Application tracker ID"),
+    status_update: ApplicationTrackerUpdate = None,
+    http_request: Request = None,
+    session: AsyncSession = Depends(get_session_dependency)
+):
+    """Update loan application status"""
+    correlation_id = get_correlation_id(http_request)
+    
+    try:
+        application = await lender_service.update_application_status(
+            session, application_id, status_update
+        )
+        
+        return ApplicationTrackerRead(**application.dict())
+        
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:
+        logger.error(f"Error updating application {application_id}: {e}", extra={'correlation_id': correlation_id})
+        raise HTTPException(status_code=500, detail="Failed to update application")
+
+
+@router.get("/applications/analysis/{analysis_id}", response_model=List[ApplicationTrackerRead], tags=["Applications"])
+async def get_applications_by_analysis(
+    analysis_id: int = Path(..., description="Bungalow analysis ID"),
+    http_request: Request = None,
+    session: AsyncSession = Depends(get_session_dependency)
+):
+    """Get all applications for a bungalow analysis"""
+    correlation_id = get_correlation_id(http_request)
+    
+    try:
+        applications = await lender_service.get_applications_by_analysis(
+            session, analysis_id
+        )
+        
+        return [ApplicationTrackerRead(**app.dict(), lender=app.lender) for app in applications]
+        
+    except Exception as e:
+        logger.error(f"Error getting applications for analysis {analysis_id}: {e}", 
+                    extra={'correlation_id': correlation_id})
+        raise HTTPException(status_code=500, detail="Failed to retrieve applications")
+
+
+@router.get("/lots/{lot_id}/enhanced", response_model=LotWithBungalowAnalysis, tags=["Enhanced Lot View"])
+async def get_enhanced_lot_view(
+    lot_id: int = Path(..., description="Lot ID"),
+    http_request: Request = None,
+    session: AsyncSession = Depends(get_session_dependency)
+):
+    """Get enhanced lot view with all bungalow court analyses"""
+    correlation_id = get_correlation_id(http_request)
+    
+    try:
+        # Get lot with all related data
+        lot_query = (
+            select(Lot)
+            .options(
+                selectinload(Lot.zoning_data),
+                selectinload(Lot.scores),
+                selectinload(Lot.bungalow_analyses).selectinload(BungalowCourtAnalysis.va_loan_eligibility),
+                selectinload(Lot.bungalow_analyses).selectinload(BungalowCourtAnalysis.lender_matches).selectinload(LenderMatch.lender),
+                selectinload(Lot.bungalow_analyses).selectinload(BungalowCourtAnalysis.application_trackers).selectinload(ApplicationTracker.lender)
+            )
+            .where(Lot.id == lot_id)
+        )
+        
+        result = await session.exec(lot_query)
+        lot = result.first()
+        
+        if not lot:
+            raise HTTPException(status_code=404, detail="Lot not found")
+        
+        # Get latest score
+        latest_score = None
+        if lot.scores:
+            latest_score = max(lot.scores, key=lambda s: s.created_at)
+        
+        # Convert bungalow analyses to detailed view
+        bungalow_analyses_detailed = []
+        for analysis in lot.bungalow_analyses:
+            bungalow_analyses_detailed.append(BungalowCourtWithDetails(
+                **analysis.dict(),
+                va_loan_eligibility=list(analysis.va_loan_eligibility),
+                lender_matches=[
+                    LenderMatchRead(**lm.dict(), lender=lm.lender) 
+                    for lm in analysis.lender_matches
+                ],
+                application_trackers=[
+                    ApplicationTrackerRead(**at.dict(), lender=at.lender) 
+                    for at in analysis.application_trackers
+                ]
+            ))
+        
+        return LotWithBungalowAnalysis(
+            **lot.dict(),
+            latest_score=latest_score,
+            zoning_data=list(lot.zoning_data),
+            bungalow_analyses=bungalow_analyses_detailed
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error getting enhanced lot view for {lot_id}: {e}", 
+                    extra={'correlation_id': correlation_id})
+        raise HTTPException(status_code=500, detail="Failed to retrieve enhanced lot view")

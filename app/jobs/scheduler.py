@@ -300,11 +300,10 @@ class JobScheduler:
             # Use optimized query to get today's lots with scores
             async with get_async_session() as session:
                 # Query lots updated today with their latest scores
+                from sqlalchemy.orm import selectinload
                 query = (
                     select(Lot)
                     .options(
-                        # Use selectinload to avoid N+1 queries
-                        from sqlalchemy.orm import selectinload
                         selectinload(Lot.scores),
                         selectinload(Lot.zoning_data)
                     )

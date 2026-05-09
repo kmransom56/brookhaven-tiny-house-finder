@@ -2,6 +2,7 @@
 SQLModel data models for lots, zoning data, and scores
 """
 from sqlmodel import SQLModel, Field, Relationship
+from sqlalchemy import Column, JSON
 from datetime import datetime
 from typing import Optional, List
 from enum import Enum
@@ -109,9 +110,9 @@ class LotScoreBase(SQLModel):
     tiny_house_eligible: bool = Field(default=False)
     
     # Score reasoning
-    passed_checks: List[str] = Field(default_factory=list, sa_column_kwargs={"type_": "JSON"})
-    failed_checks: List[str] = Field(default_factory=list, sa_column_kwargs={"type_": "JSON"})
-    warnings: List[str] = Field(default_factory=list, sa_column_kwargs={"type_": "JSON"})
+    passed_checks: List[str] = Field(default_factory=list, sa_column=Column(JSON))
+    failed_checks: List[str] = Field(default_factory=list, sa_column=Column(JSON))
+    warnings: List[str] = Field(default_factory=list, sa_column=Column(JSON))
     
     # Estimated costs
     estimated_total_cost: Optional[int] = None
