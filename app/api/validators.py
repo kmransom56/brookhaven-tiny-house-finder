@@ -2,7 +2,7 @@
 Pydantic models for API request/response validation
 FIXES: Missing input validation using Pydantic validators
 """
-from pydantic import BaseModel, Field, validator, root_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from typing import Optional, List
 from datetime import datetime
 import re
@@ -16,35 +16,30 @@ class AddressScoreRequest(BaseModel):
     acres: float = Field(0.0, ge=0, le=1000, description="Property size in acres")
     source_url: str = Field("manual", max_length=500, description="Source URL")
     
-    @validator('address')
+    @field_validator('address')
+    @classmethod
     def validate_address(cls, v):
         """Validate address format"""
         if not v or not isinstance(v, str):
             raise ValueError('Address must be a non-empty string')
-        
-        # Remove excessive whitespace
         v = ' '.join(v.split())
-        
-        # Basic validation - should contain some alphanumeric and common address chars
         if not re.match(r'^[a-zA-Z0-9\s,.-]+$', v):
             raise ValueError('Address contains invalid characters')
-        
-        # Should have at least some letters and numbers
         if not re.search(r'[a-zA-Z]', v) or not re.search(r'\d', v):
             raise ValueError('Address must contain both letters and numbers')
-        
         return v
-    
-    @validator('source_url')
+
+    @field_validator('source_url')
+    @classmethod
     def validate_url(cls, v):
         """Validate source URL"""
         if v and v != "manual":
-            # Basic URL validation
             if not re.match(r'^https?://', v):
                 raise ValueError('URL must start with http:// or https://')
         return v
-    
-    @validator('price')
+
+    @field_validator('price')
+    @classmethod
     def validate_price(cls, v):
         """Validate price is reasonable"""
         if v < 1000:
@@ -64,18 +59,24 @@ class CoordinateScoreRequest(BaseModel):
     address: str = Field("Unknown Address", max_length=200, description="Property address if known")
     source_url: str = Field("manual", max_length=500, description="Source URL")
     
-    @validator('lat', 'lon')
-    def validate_coordinates(cls, v, field):
-        """Validate coordinates are reasonable for Georgia"""
-        if field.name == 'lat':
-            if not (30 <= v <= 36):
-                raise ValueError('Latitude should be in Georgia area (30-36)')
-        elif field.name == 'lon':
-            if not (-85 <= v <= -80):
-                raise ValueError('Longitude should be in Georgia area (-85 to -80)')
+    @field_validator('lat')
+    @classmethod
+    def validate_lat(cls, v):
+        """Validate latitude is reasonable for Georgia"""
+        if not (30 <= v <= 36):
+            raise ValueError('Latitude should be in Georgia area (30-36)')
         return v
-    
-    @validator('address')
+
+    @field_validator('lon')
+    @classmethod
+    def validate_lon(cls, v):
+        """Validate longitude is reasonable for Georgia"""
+        if not (-85 <= v <= -80):
+            raise ValueError('Longitude should be in Georgia area (-85 to -80)')
+        return v
+
+    @field_validator('address')
+    @classmethod
     def validate_address(cls, v):
         """Validate address if provided"""
         if v and v != "Unknown Address":
@@ -98,7 +99,8 @@ class LotQueryParams(BaseModel):
     va_eligible_only: Optional[bool] = Field(None, description="Show only VA loan eligible lots")
     tiny_house_eligible_only: Optional[bool] = Field(None, description="Show only tiny house eligible lots")
     
-    @validator('zoning_districts')
+    @field_validator('zoning_districts')
+    @classmethod
     def validate_zoning(cls, v):
         """Validate zoning district names"""
         if v:
@@ -107,18 +109,14 @@ class LotQueryParams(BaseModel):
                 if zone not in allowed_zones:
                     raise ValueError(f'Invalid zoning district: {zone}')
         return v
-    
-    @root_validator
-    def validate_acre_range(cls, values):
+
+    @model_validator(mode='after')
+    def validate_acre_range(self):
         """Validate min/max acre range"""
-        min_acres = values.get('min_acres')
-        max_acres = values.get('max_acres')
-        
-        if min_acres is not None and max_acres is not None:
-            if min_acres > max_acres:
+        if self.min_acres is not None and self.max_acres is not None:
+            if self.min_acres > self.max_acres:
                 raise ValueError('min_acres cannot be greater than max_acres')
-        
-        return values
+        return self
 
 
 class ScrapingJobRequest(BaseModel):
@@ -128,7 +126,8 @@ class ScrapingJobRequest(BaseModel):
     platforms: Optional[List[str]] = Field(None, description="Specific platforms to scrape")
     location_override: Optional[str] = Field(None, max_length=100, description="Override search location")
     
-    @validator('platforms')
+    @field_validator('platforms')
+    @classmethod
     def validate_platforms(cls, v):
         """Validate platform names"""
         if v:
@@ -145,15 +144,17 @@ class TestEmailRequest(BaseModel):
     email_type: str = Field("weekly_summary", description="Type of email to test")
     recipient_override: Optional[str] = Field(None, max_length=100, description="Override recipient email")
     
-    @validator('email_type')
+    @field_validator('email_type')
+    @classmethod
     def validate_email_type(cls, v):
         """Validate email type"""
         allowed_types = {'high_score_alert', 'daily_digest', 'weekly_summary'}
         if v not in allowed_types:
             raise ValueError(f'Invalid email type: {v}')
         return v
-    
-    @validator('recipient_override')
+
+    @field_validator('recipient_override')
+    @classmethod
     def validate_email(cls, v):
         """Validate email format"""
         if v:

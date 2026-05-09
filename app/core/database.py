@@ -10,25 +10,27 @@ from typing import AsyncGenerator
 
 logger = logging.getLogger(__name__)
 
-# Create async database engine with proper connection pooling
-engine = create_async_engine(
-    settings.database_url,
+# Build engine kwargs; SQLite doesn't support connection pooling params
+_engine_kwargs = dict(
     echo=settings.debug,
     future=True,
-    # Connection pooling configuration for performance
-    pool_size=settings.database_pool_size,
-    max_overflow=settings.database_pool_max_overflow,
-    pool_timeout=settings.database_pool_timeout,
-    pool_recycle=settings.database_pool_recycle,
-    pool_pre_ping=True,  # Verify connections before use
-    # SQLite specific settings
-    connect_args={
+)
+if "sqlite" in settings.database_url:
+    _engine_kwargs["connect_args"] = {
         "check_same_thread": False,
         "timeout": settings.database_query_timeout,
-        # Enable WAL mode for better concurrency
         "isolation_level": None,
-    } if "sqlite" in settings.database_url else {}
-)
+    }
+else:
+    _engine_kwargs.update(
+        pool_size=settings.database_pool_size,
+        max_overflow=settings.database_max_overflow,
+        pool_timeout=settings.database_pool_timeout,
+        pool_recycle=settings.database_pool_recycle,
+        pool_pre_ping=True,
+    )
+
+engine = create_async_engine(settings.database_url, **_engine_kwargs)
 
 # Create async session maker
 AsyncSessionLocal = async_sessionmaker(
@@ -50,25 +52,24 @@ async def create_db_and_tables():
             # Create all tables
             await conn.run_sync(SQLModel.metadata.create_all)
             
-            # Create performance indexes
-            await conn.execute(text("""
-                CREATE INDEX IF NOT EXISTS idx_lot_address ON lot(address);
-                CREATE INDEX IF NOT EXISTS idx_lot_price ON lot(price);
-                CREATE INDEX IF NOT EXISTS idx_lot_last_seen ON lot(last_seen);
-                CREATE INDEX IF NOT EXISTS idx_lot_created_at ON lot(created_at);
-                CREATE INDEX IF NOT EXISTS idx_lot_lat_lon ON lot(lat, lon);
-                
-                CREATE INDEX IF NOT EXISTS idx_zoning_lot_id ON zoningdata(lot_id);
-                CREATE INDEX IF NOT EXISTS idx_zoning_district ON zoningdata(zoning_district);
-                CREATE INDEX IF NOT EXISTS idx_zoning_parcel_id ON zoningdata(parcel_id);
-                
-                CREATE INDEX IF NOT EXISTS idx_score_lot_id ON lotscore(lot_id);
-                CREATE INDEX IF NOT EXISTS idx_score_total_score ON lotscore(total_score);
-                CREATE INDEX IF NOT EXISTS idx_score_status ON lotscore(status);
-                CREATE INDEX IF NOT EXISTS idx_score_created_at ON lotscore(created_at);
-                CREATE INDEX IF NOT EXISTS idx_score_va_eligible ON lotscore(va_loan_eligible);
-                CREATE INDEX IF NOT EXISTS idx_score_tiny_eligible ON lotscore(tiny_house_eligible);
-            """))
+            # Create performance indexes (one statement at a time for aiosqlite)
+            for idx_stmt in [
+                "CREATE INDEX IF NOT EXISTS idx_lot_address ON lot(address)",
+                "CREATE INDEX IF NOT EXISTS idx_lot_price ON lot(price)",
+                "CREATE INDEX IF NOT EXISTS idx_lot_last_seen ON lot(last_seen)",
+                "CREATE INDEX IF NOT EXISTS idx_lot_created_at ON lot(created_at)",
+                "CREATE INDEX IF NOT EXISTS idx_lot_lat_lon ON lot(lat, lon)",
+                "CREATE INDEX IF NOT EXISTS idx_zoning_lot_id ON zoningdata(lot_id)",
+                "CREATE INDEX IF NOT EXISTS idx_zoning_district ON zoningdata(zoning_district)",
+                "CREATE INDEX IF NOT EXISTS idx_zoning_parcel_id ON zoningdata(parcel_id)",
+                "CREATE INDEX IF NOT EXISTS idx_score_lot_id ON lotscore(lot_id)",
+                "CREATE INDEX IF NOT EXISTS idx_score_total_score ON lotscore(total_score)",
+                "CREATE INDEX IF NOT EXISTS idx_score_status ON lotscore(status)",
+                "CREATE INDEX IF NOT EXISTS idx_score_created_at ON lotscore(created_at)",
+                "CREATE INDEX IF NOT EXISTS idx_score_va_eligible ON lotscore(va_loan_eligible)",
+                "CREATE INDEX IF NOT EXISTS idx_score_tiny_eligible ON lotscore(tiny_house_eligible)",
+            ]:
+                await conn.execute(text(idx_stmt))
             
         logger.info("Database tables and indexes created successfully")
         

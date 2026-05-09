@@ -56,19 +56,19 @@ class CorrelationFormatter(logging.Formatter):
 
 
 # Configure logging with correlation ID support
+_log_fmt = "%(asctime)s - %(name)s - %(levelname)s - [%(correlation_id)s] - %(message)s"
+_formatter = CorrelationFormatter(_log_fmt)
+_stream_handler = logging.StreamHandler(sys.stdout)
+_stream_handler.setFormatter(_formatter)
+_file_handler = logging.FileHandler("tiny_house_finder.log")
+_file_handler.setFormatter(_formatter)
+
 logging.basicConfig(
     level=logging.INFO,
-    format="%(asctime)s - %(name)s - %(levelname)s - [%(correlation_id)s] - %(message)s",
-    handlers=[
-        logging.StreamHandler(sys.stdout),
-        logging.FileHandler("tiny_house_finder.log")
-    ]
+    handlers=[_stream_handler, _file_handler],
 )
 
-# Set custom formatter
 logger = logging.getLogger(__name__)
-for handler in logger.handlers:
-    handler.setFormatter(CorrelationFormatter())
 
 # Rate limiting with better configuration
 limiter = Limiter(
