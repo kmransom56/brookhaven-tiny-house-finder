@@ -112,12 +112,16 @@ class TinyHouseRulesEngine:
         status = ScoreStatus.FAILED
         va_loan_eligible = False
         tiny_house_eligible = False
-        
-        if total_score >= 70 and len(failed_checks) == 0:
+
+        # Zoning is a hard gate: wrong zone or no zoning data = auto-fail
+        zoning_score = individual_scores.get('zoning', 0)
+        has_valid_zoning = zoning_score > 0
+
+        if has_valid_zoning and total_score >= 70 and len(failed_checks) == 0:
             status = ScoreStatus.PASSED
             va_loan_eligible = self._check_va_eligibility(individual_scores, estimated_total_cost)
             tiny_house_eligible = self._check_tiny_house_eligibility(individual_scores, zoning_data)
-        elif total_score >= 50:
+        elif has_valid_zoning and total_score >= 50:
             status = ScoreStatus.PENDING
         
         return ScoringResult(

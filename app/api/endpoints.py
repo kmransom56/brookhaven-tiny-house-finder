@@ -930,6 +930,17 @@ async def score_lot_background(
                 )
             
             if zoning_info:
+                from app.core.config import settings as app_settings
+                allowed = [z.upper() for z in app_settings.allowed_zoning]
+                if zoning_info.zoning_district.upper() not in allowed:
+                    logger.info(
+                        f"Skipping lot {lot.id}: zone {zoning_info.zoning_district} not in {allowed}",
+                        extra={'correlation_id': correlation_id}
+                    )
+                    await session.delete(lot)
+                    await session.commit()
+                    return
+
                 zoning_data = ZoningData(
                     lot_id=lot.id,
                     zoning_district=zoning_info.zoning_district,
