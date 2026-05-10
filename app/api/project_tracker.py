@@ -483,44 +483,164 @@ async def get_financial_analysis(
             "loan_balance": round(remaining),
         })
 
+    # Annual figures for lender presentation
+    annual_mortgage = round(monthly_payment * 12, 2)
+    annual_tax = round(property_tax * 12, 2)
+    annual_insurance = round(insurance * 12, 2)
+    annual_maintenance = round(maintenance * 12, 2)
+    annual_utilities = utility_cost * 12
+    annual_expenses = round(total_expenses * 12, 2)
+    annual_gross_rent = round(gross_rent * 12, 2)
+    annual_vacancy_loss = round(gross_rent * vacancy_rate * 12, 2)
+    annual_net_rent = round(net_rent * 12, 2)
+    annual_noi = round((net_rent - (property_tax + insurance + maintenance + utility_cost)) * 12, 2)
+
     return {
-        "investment": {
-            "land": land_cost,
-            "construction": construction_total,
-            "smart_home_total": smart_home_per_unit * units,
-            "power_center": power_center,
-            "site_prep": site_prep,
-            "permits": permits,
-            "contingency": round(contingency),
-            "gross_total": round(gross_investment),
-            "grants_applied": {
-                "homes_rebate": homes_rebate,
-                "hear_rebate": hear_rebate,
-                "total_rebates": total_grants,
+        "project_summary": {
+            "name": "Brookhaven Veteran Bungalow Court",
+            "type": "4-unit smart, off-grid tiny home development",
+            "location": "Brookhaven, GA (RS-50/RS-60/RS-75 zone)",
+            "total_units": units,
+            "rental_units": rental_units,
+            "owner_occupied_units": 1,
+            "tenant_program": "HUD-VASH (government-guaranteed rent for veterans)",
+            "financing": "VA Construction-to-Permanent loan with Energy Efficient Mortgage (EEM)",
+            "down_payment": "$0 (VA benefit)",
+        },
+        "investment_breakdown": {
+            "land_acquisition": land_cost,
+            "construction": {
+                "prefab_tiny_homes": {"per_unit": construction_per_unit, "units": units, "total": construction_per_unit * units},
+                "smart_home_packages": {"per_unit": smart_home_per_unit, "units": units, "total": smart_home_per_unit * units},
+                "construction_subtotal": construction_total,
             },
-            "net_investment": round(net_investment),
+            "power_center": {
+                "solar_array_20kw": solar_system,
+                "battery_storage": battery_storage,
+                "wind_turbine_hybrid": wind_turbine,
+                "installation_and_wiring": power_install,
+                "power_center_subtotal": power_center,
+            },
+            "other_costs": {
+                "site_preparation": site_prep,
+                "permits_and_fees": permits,
+                "contingency_10_pct": round(contingency),
+            },
+            "gross_project_cost": round(gross_investment),
+            "grants_and_rebates_applied": {
+                "federal_homes_rebate": {"per_unit": 8000, "units": min(units, 4), "total": -homes_rebate},
+                "federal_hear_rebate": {"per_unit": 14000, "units": min(units, 4), "total": -hear_rebate},
+                "total_rebates": -total_grants,
+            },
+            "net_project_cost_after_rebates": round(net_investment),
             "va_loan_amount": round(loan_amount),
-            "down_payment": 0,
         },
-        "monthly": {
-            "mortgage_payment": round(monthly_payment, 2),
-            "property_tax": round(property_tax, 2),
-            "insurance": round(insurance, 2),
-            "maintenance": round(maintenance, 2),
-            "utilities": utility_cost,
-            "total_expenses": round(total_expenses, 2),
-            "hud_vash_rent": round(net_rent, 2),
-            "cash_flow": round(monthly_cash_flow, 2),
-            "annual_cash_flow": round(annual_cash_flow, 2),
-            "dscr": round(dscr, 2),
+        "monthly_expense_breakdown": {
+            "mortgage_principal_and_interest": {
+                "monthly": round(monthly_payment, 2),
+                "annual": annual_mortgage,
+                "note": f"${loan_amount:,.0f} at {interest_rate}% fixed, {loan_term}-year term",
+            },
+            "property_tax": {
+                "monthly": round(property_tax, 2),
+                "annual": annual_tax,
+                "note": f"1% of taxable value (${taxable_value:,.0f}). Solar system (${power_center:,.0f}) is 100% tax exempt under GA law.",
+            },
+            "insurance": {
+                "monthly": round(insurance, 2),
+                "annual": annual_insurance,
+                "note": "Homeowner's insurance for 4-unit new construction",
+            },
+            "maintenance_reserve": {
+                "monthly": round(maintenance, 2),
+                "annual": annual_maintenance,
+                "note": "1.5% of property value annually. New construction typically requires less.",
+            },
+            "utilities": {
+                "monthly": utility_cost,
+                "annual": annual_utilities,
+                "note": "Grid connection fee only. Solar/wind/battery power center covers all electricity.",
+            },
+            "total_monthly_expenses": round(total_expenses, 2),
+            "total_annual_expenses": annual_expenses,
         },
-        "subsidies": {
-            "ssvf_one_time_bonus": round(total_one_time),
-            "solar_tax_exemption_annual_savings": round(power_center * 0.01),
-            "hud_vash_vacancy_savings_vs_market": round(gross_rent * 0.03 * 12),
+        "monthly_income_breakdown": {
+            "gross_rental_income": {
+                "per_unit": rent_per_unit,
+                "rental_units": rental_units,
+                "monthly": round(gross_rent, 2),
+                "annual": annual_gross_rent,
+                "note": f"All-inclusive rent (utilities included). {rental_units} units rented to veterans via HUD-VASH vouchers.",
+            },
+            "vacancy_loss": {
+                "rate_pct": vacancy_rate * 100,
+                "monthly": round(gross_rent * vacancy_rate, 2),
+                "annual": annual_vacancy_loss,
+                "note": "2% vacancy rate (vs 5% market average). HUD-VASH rent is government-guaranteed by DeKalb County Housing Authority.",
+            },
+            "effective_gross_income": {
+                "monthly": round(net_rent, 2),
+                "annual": annual_net_rent,
+            },
+        },
+        "profitability_analysis": {
+            "net_operating_income_noi": {
+                "monthly": round(annual_noi / 12, 2),
+                "annual": annual_noi,
+                "note": "Effective gross income minus operating expenses (excludes mortgage)",
+            },
+            "net_cash_flow_after_debt_service": {
+                "monthly": round(monthly_cash_flow, 2),
+                "annual": round(annual_cash_flow, 2),
+                "note": "Income remaining after all expenses including mortgage",
+            },
+            "debt_service_coverage_ratio": {
+                "dscr": round(dscr, 2),
+                "note": f"Net rent ${net_rent:,.0f}/mo ÷ mortgage ${monthly_payment:,.0f}/mo = {dscr:.2f}x. Lenders typically require ≥1.25x.",
+                "meets_lender_requirement": dscr >= 1.25,
+            },
+            "cap_rate": {
+                "rate_pct": round((annual_noi / gross_investment) * 100, 2),
+                "note": "Annual NOI ÷ gross project cost",
+            },
+            "cash_on_cash_return": {
+                "rate_pct": "Infinite (VA $0 down)",
+                "note": "No cash invested — VA loan covers 100% of project cost",
+            },
+            "break_even_occupancy": {
+                "rate_pct": round((total_expenses / (rent_per_unit * rental_units)) * 100, 1),
+                "note": "Minimum occupancy needed to cover all expenses",
+            },
+        },
+        "additional_income_and_savings": {
+            "ssvf_landlord_incentive": {
+                "amount": round(total_one_time),
+                "type": "one-time cash bonus",
+                "note": f"Up to 2 months rent per lease × {rental_units} veterans = ${total_one_time:,.0f}. Paid by VA SSVF program.",
+            },
+            "solar_property_tax_savings": {
+                "annual_savings": round(power_center * 0.01),
+                "note": f"GA 100% solar property tax exemption saves ${power_center * 0.01:,.0f}/yr on ${power_center:,.0f} power center.",
+            },
+            "net_metering_credits": {
+                "estimated_monthly": "Varies — excess solar sold back to Georgia Power",
+                "note": "20kW array may produce surplus in sunny months, generating utility credits.",
+            },
+            "vacancy_savings_vs_market": {
+                "annual_savings": round(gross_rent * 0.03 * 12),
+                "note": "HUD-VASH 2% vacancy vs market 5% = savings from government-guaranteed occupancy.",
+            },
+        },
+        "risk_mitigation_for_lender": {
+            "rent_guarantee": "HUD-VASH rent is paid directly by DeKalb County Housing Authority (federal program). Not dependent on tenant's personal income.",
+            "vacancy_protection": "Government voucher program maintains near-full occupancy. VA case managers assist with tenant retention.",
+            "property_quality": "New construction meets VA appraisal standards, HUD NSPIRE inspection standards, and Brookhaven building codes.",
+            "energy_independence": "Off-grid power center eliminates utility cost risk. Solar/battery/wind with net metering provides hedge against energy inflation.",
+            "owner_occupied": "Owner lives on-site in unit #4, ensuring property maintenance and tenant oversight.",
+            "zoning_compliance": "RS-50/RS-60/RS-75 zones allow tiny houses by right — no variance or rezoning needed.",
         },
         "five_year_projection": five_year,
-        "grants_and_subsidies": GRANTS_AND_SUBSIDIES,
+        "grants_and_subsidies_detail": GRANTS_AND_SUBSIDIES,
     }
 
 
