@@ -28,13 +28,15 @@ from app.scrapers.listings_scraper import scraping_service
 
 # Import bungalow court endpoints
 from app.api.bungalow_endpoints import router as bungalow_router
+from app.api.project_tracker import router as project_router
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-# Include bungalow court endpoints
+# Include sub-routers
 router.include_router(bungalow_router)
+router.include_router(project_router)
 
 
 def get_correlation_id(request: Request) -> str:
