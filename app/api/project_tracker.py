@@ -403,25 +403,29 @@ PROJECT_PHASES = [
 
 # --- FINANCIAL ANALYSIS WITH GRANTS ---
 
-@router.get("/financial-analysis")
-async def get_financial_analysis(
-    land_cost: float = 140000,
-    construction_per_unit: float = 75000,
-    smart_home_per_unit: float = 8000,
-    solar_system: float = 40000,
-    battery_storage: float = 25000,
-    wind_turbine: float = 12000,
-    power_install: float = 8000,
-    site_prep: float = 30000,
-    permits: float = 15000,
-    units: int = 4,
-    rental_units: int = 3,
-    rent_per_unit: float = 1800,
-    interest_rate: float = 6.5,
-    loan_term: int = 30,
-    request: Request = None,
+def build_financial_analysis(
+    land_cost=140000,
+    construction_per_unit=75000,
+    smart_home_per_unit=8000,
+    solar_system=40000,
+    battery_storage=25000,
+    wind_turbine=12000,
+    power_install=8000,
+    site_prep=30000,
+    permits=15000,
+    units=4,
+    rental_units=3,
+    rent_per_unit=1800,
+    interest_rate=6.5,
+    loan_term=30,
+    lot_address="TBD",
+    lot_zoning="TBD",
+    lot_acres=0.0,
+    lot_parcel_id="TBD",
+    lot_score=0.0,
+    lot_id=None,
 ):
-    """Full financial analysis with grants, subsidies, and HUD-VASH income"""
+    """Build financial analysis dict — reusable for any lot"""
 
     power_center = solar_system + battery_storage + wind_turbine + power_install
     construction_total = (construction_per_unit + smart_home_per_unit) * units
@@ -495,7 +499,7 @@ async def get_financial_analysis(
     annual_net_rent = round(net_rent * 12, 2)
     annual_noi = round((net_rent - (property_tax + insurance + maintenance + utility_cost)) * 12, 2)
 
-    return {
+    result = {
         "project_summary": {
             "name": "Brookhaven Veteran Bungalow Court",
             "type": "4-unit smart, off-grid tiny home development",
@@ -642,6 +646,157 @@ async def get_financial_analysis(
         "five_year_projection": five_year,
         "grants_and_subsidies_detail": GRANTS_AND_SUBSIDIES,
     }
+
+    if lot_id is not None:
+        result["lot_details"] = {
+            "lot_id": lot_id,
+            "address": lot_address,
+            "zoning_district": lot_zoning,
+            "acres": lot_acres,
+            "parcel_id": lot_parcel_id,
+            "lot_score": lot_score,
+            "land_cost_used": land_cost,
+        }
+        result["project_summary"]["lot_address"] = lot_address
+        result["project_summary"]["zoning_district"] = lot_zoning
+
+    return result
+
+
+@router.get("/financial-analysis")
+async def get_financial_analysis(
+    land_cost: float = 140000,
+    construction_per_unit: float = 75000,
+    smart_home_per_unit: float = 8000,
+    solar_system: float = 40000,
+    battery_storage: float = 25000,
+    wind_turbine: float = 12000,
+    power_install: float = 8000,
+    site_prep: float = 30000,
+    permits: float = 15000,
+    units: int = 4,
+    rental_units: int = 3,
+    rent_per_unit: float = 1800,
+    interest_rate: float = 6.5,
+    loan_term: int = 30,
+    request: Request = None,
+):
+    """Generic financial analysis with customizable parameters"""
+    return build_financial_analysis(
+        land_cost=land_cost, construction_per_unit=construction_per_unit,
+        smart_home_per_unit=smart_home_per_unit, solar_system=solar_system,
+        battery_storage=battery_storage, wind_turbine=wind_turbine,
+        power_install=power_install, site_prep=site_prep, permits=permits,
+        units=units, rental_units=rental_units, rent_per_unit=rent_per_unit,
+        interest_rate=interest_rate, loan_term=loan_term,
+    )
+
+
+@router.get("/financial-analysis/lot/{lot_id}")
+async def get_lot_financial_analysis(
+    lot_id: int,
+    construction_per_unit: float = 75000,
+    smart_home_per_unit: float = 8000,
+    rent_per_unit: float = 1950,
+    interest_rate: float = 6.5,
+    request: Request = None,
+):
+    """Generate financial document for a specific scored lot using its real data"""
+    from app.core.database import get_async_session
+    from sqlmodel import select
+    from sqlalchemy.orm import selectinload
+    from app.models import Lot, LotScore, ZoningData
+
+    async with get_async_session() as session:
+        query = (
+            select(Lot)
+            .options(selectinload(Lot.scores), selectinload(Lot.zoning_data))
+            .where(Lot.id == lot_id)
+        )
+        result = await session.execute(query)
+        lot = result.scalars().first()
+
+        if not lot:
+            return JSONResponse(status_code=404, content={"error": f"Lot {lot_id} not found"})
+
+        latest_score = max(lot.scores, key=lambda s: s.created_at) if lot.scores else None
+        zoning = lot.zoning_data[0] if lot.zoning_data else None
+
+        return build_financial_analysis(
+            land_cost=lot.price,
+            construction_per_unit=construction_per_unit,
+            smart_home_per_unit=smart_home_per_unit,
+            rent_per_unit=rent_per_unit,
+            interest_rate=interest_rate,
+            lot_address=lot.address,
+            lot_zoning=zoning.zoning_district if zoning else "Unknown",
+            lot_acres=lot.acres,
+            lot_parcel_id=zoning.parcel_id if zoning else "Unknown",
+            lot_score=latest_score.total_score if latest_score else 0,
+            lot_id=lot.id,
+        )
+
+
+@router.get("/financial-analysis/all")
+async def get_all_lot_financial_analyses(
+    rent_per_unit: float = 1950,
+    min_score: float = 70,
+    request: Request = None,
+):
+    """Generate financial documents for ALL scored lots that pass the minimum score"""
+    from app.core.database import get_async_session
+    from sqlmodel import select, text as sql_text
+    from sqlalchemy.orm import selectinload
+    from app.models import Lot, LotScore
+
+    async with get_async_session() as session:
+        lot_ids_result = await session.execute(
+            sql_text(
+                "SELECT DISTINCT l.id FROM lot l "
+                "JOIN lotscore ls ON l.id = ls.lot_id "
+                "WHERE ls.total_score >= :min_score "
+                "ORDER BY ls.total_score DESC"
+            ),
+            {"min_score": min_score},
+        )
+        lot_ids = [row[0] for row in lot_ids_result.all()]
+
+        if not lot_ids:
+            return {"total_lots": 0, "analyses": [], "note": f"No lots with score >= {min_score}"}
+
+        query = (
+            select(Lot)
+            .where(Lot.id.in_(lot_ids))
+            .options(selectinload(Lot.scores), selectinload(Lot.zoning_data))
+        )
+        result = await session.execute(query)
+        lots = result.scalars().all()
+
+        analyses = []
+        for lot in lots:
+            latest_score = max(lot.scores, key=lambda s: s.created_at) if lot.scores else None
+            zoning = lot.zoning_data[0] if lot.zoning_data else None
+
+            analysis = build_financial_analysis(
+                land_cost=lot.price,
+                rent_per_unit=rent_per_unit,
+                lot_address=lot.address,
+                lot_zoning=zoning.zoning_district if zoning else "Unknown",
+                lot_acres=lot.acres,
+                lot_parcel_id=zoning.parcel_id if zoning else "Unknown",
+                lot_score=latest_score.total_score if latest_score else 0,
+                lot_id=lot.id,
+            )
+            analyses.append(analysis)
+
+        analyses.sort(key=lambda a: a["lot_details"]["lot_score"], reverse=True)
+
+        return {
+            "total_lots": len(analyses),
+            "rent_per_unit_used": rent_per_unit,
+            "min_score_filter": min_score,
+            "analyses": analyses,
+        }
 
 
 # --- PROJECT TRACKER ---
