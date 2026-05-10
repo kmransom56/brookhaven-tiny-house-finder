@@ -184,6 +184,114 @@ CONSTRUCTION_COMPANIES = [
         "website": "https://marshallmccart.georgiamls.com",
         "type": "realtor",
     },
+    {
+        "name": "Jesse Clark — Adams Realtors (Commercial)",
+        "location": "Atlanta, GA",
+        "specialty": "20+ yrs commercial RE, Army veteran (Iraq), land development, rezoning, mixed-use sites",
+        "website": "https://www.adamscre.com/agent-bios-jesse-clark",
+        "phone": "404.556.7544",
+        "type": "realtor",
+    },
+    {
+        "name": "Henry Veasley — The Veasley Capital Group",
+        "location": "Metro Atlanta, GA",
+        "specialty": "Land acquisition & development, investment properties, finance background",
+        "website": "https://www.henryveasley.realtor",
+        "phone": "(470) 907-8266",
+        "type": "realtor",
+    },
+    {
+        "name": "The Atlas Group",
+        "location": "Atlanta & North Georgia",
+        "specialty": "Raw land to build-ready sites, end-to-end from acquisition to exit, 20+ yrs multifamily ops",
+        "website": "https://atlasgroupga.com",
+        "type": "realtor",
+    },
+    {
+        "name": "Kenneth Adcox — NorthGroup Real Estate",
+        "location": "Brookhaven, GA",
+        "specialty": "Active Brookhaven lot listings, local market knowledge",
+        "website": "https://www.northgroup.com",
+        "phone": "704-412-2804",
+        "type": "realtor",
+    },
+    {
+        "name": "Jim Wassel — EXP Realty",
+        "location": "Decatur / DeKalb County, GA",
+        "specialty": "Development lots with completed site plans, active DeKalb land listings",
+        "website": "https://www.exprealty.com",
+        "type": "realtor",
+    },
+    {
+        "name": "Advantage ADU",
+        "location": "Atlanta, GA",
+        "specialty": "Turnkey ADU packages $99K-$180K, full 10-step process: survey, permitting, construction",
+        "website": "https://advantageaduatl.com",
+        "type": "tiny_home_builder",
+    },
+    {
+        "name": "RMR Tiny Homes",
+        "location": "Atlanta, GA",
+        "specialty": "Full turnkey ADU, permits/design/utilities/construction, dedicated project manager, multi-county",
+        "website": "https://rmrtinyhomes.com",
+        "type": "tiny_home_builder",
+    },
+    {
+        "name": "Live Big Tiny Homes",
+        "location": "Georgia",
+        "specialty": "On-site built tiny homes & ADUs, 6-10 month completion, full design-permit-build",
+        "website": "https://livebigtinyhomes.com",
+        "type": "tiny_home_builder",
+    },
+    {
+        "name": "Luxe Development Partners",
+        "location": "Georgia",
+        "specialty": "GA's leading tiny home community design-build, luxury cottage clusters, full permitting-to-brand",
+        "website": "https://luxedevpartners.com",
+        "type": "design_build",
+    },
+    {
+        "name": "Alair Buckhead + MicroLife Institute",
+        "location": "Atlanta / DeKalb County, GA",
+        "specialty": "Cottage court specialists, breaking ground in DeKalb County, zoning reform expertise, sustainability focus",
+        "website": "https://www.alairhomes.com/buckhead",
+        "type": "design_build",
+    },
+    {
+        "name": "PerchBuilt",
+        "location": "Atlanta, GA",
+        "specialty": "Design-build with in-house architect, ADUs, tiny homes, lot subdivisions, project planning",
+        "website": "https://perchbuilt.com",
+        "type": "design_build",
+    },
+    {
+        "name": "Bowser Construction Group",
+        "location": "Brookhaven, GA",
+        "specialty": "Licensed GC since 2016, multifamily, deep Brookhaven permit/regulatory expertise, 48hr estimates",
+        "website": "https://bowserconstructiongroup.com",
+        "type": "general_contractor",
+    },
+    {
+        "name": "Brooks Built Homes",
+        "location": "Atlanta, GA",
+        "specialty": "20+ yrs, single & multi-family, full turnkey: pre-construction, design, GC, renovation",
+        "website": "https://brooksbuilthomes.com",
+        "type": "general_contractor",
+    },
+    {
+        "name": "Gain Solar",
+        "location": "Northeast Georgia",
+        "specialty": "12+ yrs, NABCEP certified, grid-tie, battery backup, off-grid systems, unrestricted electrical license",
+        "website": "https://gainsolarpower.com",
+        "type": "solar_installer",
+    },
+    {
+        "name": "EQ-CRE Capital (Veteran-Owned)",
+        "location": "Atlanta, GA",
+        "specialty": "West Point grad, combat veteran founder, $1B+ deals, connects veteran developers with capital",
+        "website": "https://www.eqcrecapital.com",
+        "type": "capital_advisor",
+    },
 ]
 
 
@@ -1114,6 +1222,8 @@ async def list_letter_types():
             {"type": "housing_authority", "description": "HUD-VASH landlord pre-registration", "send_to": "DeKalb County Housing Authority"},
             {"type": "va_lender", "description": "VA construction loan inquiry with EEM", "send_to": "VA-approved lenders"},
             {"type": "realtor", "description": "Land search engagement with exact criteria", "send_to": "Realtors with land/development experience"},
+            {"type": "design_build", "description": "End-to-end turnkey project delivery", "send_to": "Design-build firms and general contractors"},
+            {"type": "capital", "description": "Capital advisory for veteran developer", "send_to": "Veteran-focused capital advisors"},
         ],
         "companies": CONSTRUCTION_COMPANIES,
     }
@@ -1475,6 +1585,73 @@ Please submit your proposal within 30 days.
 
 I have my VA Certificate of Eligibility available upon request.
 """
+    elif company_type == "design_build":
+        project_doc += f"""I am seeking a design-build firm to handle this project end-to-end.
+This includes architectural design, permitting, construction, and commissioning
+of all 4 units plus the off-grid power center.
+
+SCOPE OF WORK — FULL TURNKEY DELIVERY:
+1. Site planning and architectural design (4 x 700 sq ft tiny homes)
+2. City of Brookhaven permitting (building, electrical, plumbing)
+3. Site preparation (grading, foundations, utilities, driveways)
+4. Construction of 4 tiny homes on permanent foundations
+5. Smart home system installation in all units
+6. Coordination with solar installer for power center integration
+   (or provide solar/battery/wind installation in-house if capable)
+7. Landscaping and final site work
+8. All inspections through Certificate of Occupancy
+9. HUD NSPIRE compliance verification (units must pass for voucher tenants)
+
+DELIVERABLES:
+1. Complete design package (architectural drawings, site plan, engineering)
+2. Fixed-price contract for entire project (design through CO)
+3. Project timeline with milestones
+4. Single point of contact / project manager
+5. Warranty terms (structural, mechanical, smart home systems)
+6. Experience with similar cottage court / tiny home community projects
+7. References from completed multi-unit projects
+8. VA appraisal coordination (property must appraise for loan value)
+
+KEY REQUIREMENTS:
+• Must meet VA construction standards (permanent foundation, full kitchen/bath)
+• Must meet HUD NSPIRE inspection standards
+• Must comply with Brookhaven RS-zone building codes
+• Smart home package required in every unit
+• Electrical pre-wiring for solar power center interconnection
+• Target construction budget: $430,000-$500,000 (excluding land)
+• Target timeline: 6-9 months from permit to CO
+
+ADVANTAGE OF END-TO-END:
+I prefer a single firm handling the entire build to eliminate coordination
+gaps between architect, GC, and subcontractors. If your firm cannot handle
+the solar/power center component, please indicate and I will engage a
+separate solar contractor for that scope.
+
+Please submit your proposal within 30 days.
+"""
+    elif company_type == "capital":
+        project_doc += f"""I am a veteran developer seeking capital advisory services for this project.
+
+CAPITAL NEEDS:
+• VA Construction-to-Permanent loan placement ($574K-$662K)
+• Energy Efficient Mortgage (EEM) add-on for $85K power center
+• Guidance on stacking federal/state grants with VA financing
+• Connection to VA-approved lenders experienced with construction loans
+• Advice on using HUD-VASH rental income for loan qualification
+
+UNIQUE ASPECTS:
+• I am a veteran using VA loan benefits ($0 down)
+• All rental income is government-guaranteed (HUD-VASH)
+• $88K in federal rebates (HOMES + HEAR) offset project cost
+• DSCR of 1.58x exceeds standard lender requirements
+• This is a veteran housing veterans — mission-aligned investment
+
+I would appreciate a consultation to discuss:
+1. Optimal financing structure for this project
+2. Lender introductions (VA construction-perm specialists)
+3. Grant stacking strategy and timing
+4. Any additional capital sources for veteran housing development
+"""
     elif company_type == "realtor":
         project_doc += f"""I am seeking a realtor experienced with land/lot acquisition for
 small residential development. Here is exactly what I need:
@@ -1561,6 +1738,10 @@ Prepared by the Brookhaven Veteran Bungalow Court Lot Finder System
         ]
     elif company_type == "realtor":
         target_companies = [c for c in CONSTRUCTION_COMPANIES if c["type"] == "realtor"]
+    elif company_type == "design_build":
+        target_companies = [c for c in CONSTRUCTION_COMPANIES if c["type"] in ("design_build", "general_contractor")]
+    elif company_type == "capital":
+        target_companies = [c for c in CONSTRUCTION_COMPANIES if c["type"] == "capital_advisor"]
 
     return {
         "package_type": company_type,
