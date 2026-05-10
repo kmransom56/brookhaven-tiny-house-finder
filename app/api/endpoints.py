@@ -315,9 +315,22 @@ async def score_lot_by_coordinates(
         logger.info(f"Scoring lot by coordinates: {request.lat}, {request.lon}",
                    extra={'correlation_id': correlation_id})
         
+        # Reverse geocode to get address if not provided
+        address = request.address
+        if not address or address == "Unknown Address":
+            try:
+                from geopy.geocoders import Nominatim
+                geolocator = Nominatim(user_agent=settings.user_agent, timeout=10)
+                location = geolocator.reverse(f"{request.lat}, {request.lon}")
+                if location and location.address:
+                    address = location.address
+            except Exception as e:
+                logger.warning(f"Reverse geocoding failed: {e}",
+                             extra={'correlation_id': correlation_id})
+        
         # Create lot record
         lot = Lot(
-            address=request.address,
+            address=address,
             price=request.price,
             acres=request.acres,
             source_url=request.source_url,
