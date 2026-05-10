@@ -80,7 +80,7 @@ class BrookhavenGISClient:
         self.timeout = 15
         
         # Common endpoints - these may need adjustment based on actual service structure
-        self.zoning_layer_id = 0  # Main zoning districts layer
+        self.zoning_layer_id = 3  # Zoning layer
         self.overlay_layer_id = 2  # Zoning overlay districts layer
         
         # HTTP client with common headers
@@ -141,10 +141,10 @@ class BrookhavenGISClient:
             
             # Combine the data
             zoning_info = ZoningInfo(
-                zoning_district=sanitized_zoning.get("ZONING") or sanitized_zoning.get("ZONE", "UNKNOWN"),
-                overlay_district=sanitized_overlay.get("OVERLAY") if sanitized_overlay else None,
-                lot_area_sqft=self._safe_float_convert(sanitized_zoning.get("LOT_AREA") or sanitized_zoning.get("LOTAREA")),
-                parcel_id=sanitized_zoning.get("PARCEL_ID") or sanitized_zoning.get("PARCELID"),
+                zoning_district=sanitized_zoning.get("ZONECLASS") or sanitized_zoning.get("ZONING") or sanitized_zoning.get("ZONE", "UNKNOWN"),
+                overlay_district=(sanitized_overlay.get("SUBAREA") or sanitized_overlay.get("OVERLAY")) if sanitized_overlay else None,
+                lot_area_sqft=self._safe_float_convert(sanitized_zoning.get("Shape.STArea()") or sanitized_zoning.get("LOT_AREA") or sanitized_zoning.get("LOTAREA")),
+                parcel_id=sanitized_zoning.get("PARCELID") or sanitized_zoning.get("PARCEL_ID"),
                 raw_data={
                     "zoning": sanitized_zoning,
                     "overlay": sanitized_overlay
@@ -209,9 +209,9 @@ class BrookhavenGISClient:
             sanitized_data = self._sanitize_arcgis_response(zoning_data)
             
             zoning_info = ZoningInfo(
-                zoning_district=sanitized_data.get("ZONING") or sanitized_data.get("ZONE", "UNKNOWN"),
-                lot_area_sqft=self._safe_float_convert(sanitized_data.get("LOT_AREA") or sanitized_data.get("LOTAREA")),
-                parcel_id=sanitized_parcel_id,
+                zoning_district=sanitized_data.get("ZONECLASS") or sanitized_data.get("ZONING") or sanitized_data.get("ZONE", "UNKNOWN"),
+                lot_area_sqft=self._safe_float_convert(sanitized_data.get("Shape.STArea()") or sanitized_data.get("LOT_AREA") or sanitized_data.get("LOTAREA")),
+                parcel_id=sanitized_data.get("PARCELID") or sanitized_parcel_id,
                 raw_data={"zoning": sanitized_data}
             )
             
@@ -329,7 +329,8 @@ class BrookhavenGISClient:
         """
         # Validate and sanitize field name (whitelist approach)
         allowed_fields = {
-            "PARCEL_ID", "PARCELID", "OBJECTID", "ZONING", "ZONE", 
+            "PARCEL_ID", "PARCELID", "OBJECTID", "ZONING", "ZONE",
+            "ZONECLASS", "ZONEDESC", "ZONECASE", "SUBAREA",
             "LOT_AREA", "LOTAREA", "OVERLAY"
         }
         
@@ -483,12 +484,18 @@ class BrookhavenGISClient:
         allowed_fields = {
             'ZONING': str,
             'ZONE': str,
+            'ZONECLASS': str,
+            'ZONEDESC': str,
+            'ZONECASE': str,
+            'SUBAREA': str,
             'OVERLAY': str,
             'PARCEL_ID': str,
             'PARCELID': str,
             'LOT_AREA': (int, float),
             'LOTAREA': (int, float),
+            'Shape.STArea()': (int, float),
             'OBJECTID': int,
+            'OBJECTID_1': int,
             'MINIMUM_LOT_SIZE': (int, float),
             'MAXIMUM_COVERAGE': (int, float),
             'SETBACK_FRONT': (int, float),
