@@ -944,6 +944,40 @@ async def get_all_lot_financial_analyses(
 
 # --- PROJECT TRACKER ---
 
+@router.post("/cleanup")
+async def cleanup_bad_lots():
+    """Remove lots with unknown addresses or unknown/missing zoning"""
+    from app.core.database import get_async_session
+    from sqlmodel import text as sql_text
+
+    async with get_async_session() as session:
+        # Find lot IDs to delete
+        bad_lots = await session.execute(sql_text(
+            "SELECT DISTINCT l.id, l.address, "
+            "COALESCE(z.zoning_district, 'NO ZONING') as zone "
+            "FROM lot l LEFT JOIN zoningdata z ON l.id = z.lot_id "
+            "WHERE l.address LIKE '%Unknown%' "
+            "OR z.zoning_district = 'UNKNOWN' "
+            "OR z.lot_id IS NULL"
+        ))
+        rows = bad_lots.all()
+        removed = []
+
+        for row in rows:
+            lot_id, address, zone = row[0], row[1], row[2]
+            removed.append({"id": lot_id, "address": address, "zone": zone})
+            await session.execute(sql_text("DELETE FROM lotscore WHERE lot_id = :id"), {"id": lot_id})
+            await session.execute(sql_text("DELETE FROM zoningdata WHERE lot_id = :id"), {"id": lot_id})
+            await session.execute(sql_text("DELETE FROM lot WHERE id = :id"), {"id": lot_id})
+
+        await session.commit()
+
+    return {
+        "removed_count": len(removed),
+        "removed_lots": removed,
+    }
+
+
 @router.get("/tracker")
 async def get_project_tracker():
     """Get full project tracker with phases, steps, and documents"""
