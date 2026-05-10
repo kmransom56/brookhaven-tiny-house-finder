@@ -149,6 +149,41 @@ CONSTRUCTION_COMPANIES = [
         "website": "https://zerogridpower.com",
         "type": "solar_installer",
     },
+    {
+        "name": "Precious Price — Gather ADU",
+        "location": "Atlanta, GA",
+        "specialty": "Tiny home & ADU specialist, produced 'GOING TINY' docuseries, 10+ years experience",
+        "website": "https://preciouscprice.com",
+        "type": "realtor",
+    },
+    {
+        "name": "Gina Wylly Johnson — Norton Commercial & Acreage Group",
+        "location": "Metro Atlanta, GA",
+        "specialty": "40 years experience, 20,000+ acres transacted, land/lots, zoning & permitting expertise",
+        "website": "https://linkedin.com/in/gina-wylly-johnson-6abba227",
+        "type": "realtor",
+    },
+    {
+        "name": "Lida Velasquez",
+        "location": "Metro Atlanta, GA",
+        "specialty": "23+ years, land identification for investors, development properties",
+        "website": "https://lidavelasquez.com",
+        "type": "realtor",
+    },
+    {
+        "name": "Tina Vliet",
+        "location": "Georgia",
+        "specialty": "19+ years, VA & USDA loans, land and commercial investors",
+        "website": "https://tinavliet.georgiamls.com",
+        "type": "realtor",
+    },
+    {
+        "name": "Marshall McCart",
+        "location": "Georgia",
+        "specialty": "Licensed since 1995, UGA BBA in Real Estate, land/farms, cash-flow & pro-forma analysis",
+        "website": "https://marshallmccart.georgiamls.com",
+        "type": "realtor",
+    },
 ]
 
 
@@ -1078,6 +1113,7 @@ async def list_letter_types():
             {"type": "solar", "description": "RFP to solar/energy installers", "send_to": "Solar and off-grid energy companies"},
             {"type": "housing_authority", "description": "HUD-VASH landlord pre-registration", "send_to": "DeKalb County Housing Authority"},
             {"type": "va_lender", "description": "VA construction loan inquiry with EEM", "send_to": "VA-approved lenders"},
+            {"type": "realtor", "description": "Land search engagement with exact criteria", "send_to": "Realtors with land/development experience"},
         ],
         "companies": CONSTRUCTION_COMPANIES,
     }
@@ -1439,6 +1475,63 @@ Please submit your proposal within 30 days.
 
 I have my VA Certificate of Eligibility available upon request.
 """
+    elif company_type == "realtor":
+        project_doc += f"""I am seeking a realtor experienced with land/lot acquisition for
+small residential development. Here is exactly what I need:
+
+LOT SEARCH CRITERIA:
+1. Location: Brookhaven, GA (City of Brookhaven jurisdiction)
+2. Zoning: MUST be RS-50, RS-60, RS-75, or RSA
+   (These zones allow tiny homes by right — no variance needed)
+3. Lot size: Minimum 8,000 sq ft (0.18 acres), preferred 10,000+ sq ft
+4. Price range: $100,000 — $200,000
+5. Utilities: Municipal water and sewer at street (or within 100 ft)
+6. Topography: Relatively flat, minimal grading needed
+7. No HOA restrictions prohibiting multi-unit or tiny homes
+8. No flood zone (Zone X preferred)
+9. Clear title, no liens or encumbrances
+
+DISQUALIFYING FACTORS (do not present lots with these):
+• Any zoning other than RS-50, RS-60, RS-75, or RSA
+• Lots in overlay districts that restrict multi-unit (verify first)
+• Lots requiring rezoning or variances for 4-unit tiny home development
+• HOA-restricted communities
+• Lots with easements that reduce buildable area below 6,000 sq ft
+• Steep grade requiring significant grading costs
+
+PURCHASE STRUCTURE:
+• VA Construction-to-Permanent loan (single close, $0 down)
+• Offer will include contingencies for:
+  - VA appraisal
+  - Zoning verification (city confirmation letter)
+  - Soil/perc test
+  - Survey
+  - 30-day due diligence period
+• Financing is pre-arranged — this is not a speculative inquiry
+
+WHAT I NEED FROM YOU:
+1. Identify 3-5 lots meeting the above criteria
+2. For each lot, provide:
+   - MLS listing or FSBO details
+   - Confirmed zoning district (verify with City of Brookhaven)
+   - Parcel ID and lot dimensions
+   - Utility availability confirmation
+   - Any known restrictions, easements, or HOA rules
+   - Comparable recent sales in the area
+3. Coordinate with my VA lender on the purchase contract
+4. Represent my interests through closing
+
+COMPENSATION:
+Standard buyer's agent commission. My VA loan covers all closing costs.
+
+TIMELINE:
+I am ready to move immediately upon lot identification. The full project
+(land acquisition through construction) is targeted for 12-14 months.
+
+This is a fully funded, pre-planned project — not an exploratory inquiry.
+All specifications, financing, and tenant arrangements are in place.
+I need a realtor who can execute efficiently.
+"""
 
     project_doc += f"""
 {'='*70}
@@ -1466,6 +1559,8 @@ Prepared by the Brookhaven Veteran Bungalow Court Lot Finder System
             {"name": "Veterans United Home Loans", "website": "https://www.veteransunited.com", "specialty": "VA loan specialist"},
             {"name": "PennyMac Loan Services", "website": "https://www.pennymac.com", "specialty": "VA construction loans"},
         ]
+    elif company_type == "realtor":
+        target_companies = [c for c in CONSTRUCTION_COMPANIES if c["type"] == "realtor"]
 
     return {
         "package_type": company_type,
