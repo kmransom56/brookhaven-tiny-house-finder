@@ -502,6 +502,72 @@ async def get_lots(
         )
 
 
+@router.get("/lots/top-scored", response_model=List[LotWithScore], tags=["Lots"])
+async def get_top_scored_lots(
+    limit: int = Query(20, le=100),
+    min_score: float = Query(70.0, ge=0, le=100),
+    http_request: Request = None,
+    session: AsyncSession = Depends(get_session_dependency)
+):
+    """Get top-scored lots"""
+    correlation_id = get_correlation_id(http_request)
+    
+    try:
+        from sqlmodel import text as sql_text
+
+        top_rows = (await session.execute(
+            sql_text(
+                "SELECT DISTINCT l.id FROM lot l "
+                "JOIN lotscore ls ON l.id = ls.lot_id "
+                "WHERE ls.total_score >= :min_score "
+                "ORDER BY ls.total_score DESC LIMIT :lim"
+            ),
+            {"min_score": min_score, "lim": limit}
+        )).all()
+
+        lots_with_scores = []
+        if top_rows:
+            top_ids = [row[0] for row in top_rows]
+            query = (
+                select(Lot)
+                .where(Lot.id.in_(top_ids))
+                .options(
+                    selectinload(Lot.scores),
+                    selectinload(Lot.zoning_data)
+                )
+            )
+            result = await session.execute(query)
+            top_lots = result.scalars().all()
+
+            for lot in top_lots:
+                if lot.scores:
+                    latest_score = max(lot.scores, key=lambda s: s.created_at)
+                    lots_with_scores.append(LotWithScore(
+                        **lot.dict(),
+                        latest_score=latest_score,
+                        zoning_data=list(lot.zoning_data)
+                    ))
+
+            lots_with_scores.sort(
+                key=lambda x: x.latest_score.total_score if x.latest_score else 0,
+                reverse=True
+            )
+
+        return lots_with_scores
+        
+    except Exception as e:
+        logger.error(f"Error getting top-scored lots: {e}",
+                    extra={'correlation_id': correlation_id}, exc_info=True)
+        raise HTTPException(
+            status_code=500,
+            detail={
+                "error": "Internal server error",
+                "message": "Failed to retrieve top-scored lots",
+                "correlation_id": correlation_id
+            }
+        )
+
+
 @router.get("/lots/{lot_id}", response_model=LotWithScore, tags=["Lots"])
 async def get_lot_with_score(
     lot_id: int,
@@ -512,7 +578,6 @@ async def get_lot_with_score(
     correlation_id = get_correlation_id(http_request)
     
     try:
-        # Single optimized query with joins
         query = (
             select(Lot)
             .options(
@@ -523,12 +588,11 @@ async def get_lot_with_score(
         )
         
         result = await session.execute(query)
-        lot = result.first()
+        lot = result.scalars().first()
         
         if not lot:
             raise HTTPException(status_code=404, detail="Lot not found")
         
-        # Get latest score
         latest_score = None
         if lot.scores:
             latest_score = max(lot.scores, key=lambda s: s.created_at)
@@ -554,111 +618,6 @@ async def get_lot_with_score(
         )
 
 
-@router.get("/lots/top-scored", response_model=List[LotWithScore], tags=["Lots"])
-async def get_top_scored_lots(
-    limit: int = Query(20, le=100),
-    min_score: float = Query(70.0, ge=0, le=100),
-    http_request: Request = None,
-    session: AsyncSession = Depends(get_session_dependency)
-):
-    """
-    Get top-scored lots using optimized query
-    FIXES: N+1 query problem with proper subquery and joins
-    """
-    correlation_id = get_correlation_id(http_request)
-    
-    try:
-        # Optimized query using window functions to get latest scores
-        subquery = (
-            select(
-                LotScore.lot_id,
-                LotScore.total_score,
-                LotScore.status,
-                LotScore.va_loan_eligible,
-                LotScore.tiny_house_eligible,
-                LotScore.zoning_score,
-                LotScore.price_score,
-                LotScore.size_score,
-                LotScore.location_score,
-                LotScore.passed_checks,
-                LotScore.failed_checks,
-                LotScore.warnings,
-                LotScore.estimated_total_cost,
-                LotScore.estimated_build_cost,
-                LotScore.created_at,
-                func.row_number().over(
-                    partition_by=LotScore.lot_id,
-                    order_by=desc(LotScore.created_at)
-                ).label('rn')
-            )
-            .subquery()
-        )
-        
-        latest_scores = select(subquery).where(subquery.c.rn == 1)
-        
-        # Main query joining lots with their latest scores
-        query = (
-            select(Lot, latest_scores.c)
-            .select_from(
-                Lot.join(latest_scores, Lot.id == latest_scores.c.lot_id)
-            )
-            .options(selectinload(Lot.zoning_data))
-            .where(latest_scores.c.total_score >= min_score)
-            .order_by(desc(latest_scores.c.total_score))
-            .limit(limit)
-        )
-        
-        result = await session.execute(query)
-        rows = result.all()
-        
-        lots_with_scores = []
-        for row in rows:
-            lot = row[0]  # Lot object
-            score_data = row[1:]  # Score columns
-            
-            # Reconstruct LotScore object
-            lot_score = LotScore(
-                lot_id=score_data[0],
-                total_score=score_data[1],
-                status=score_data[2],
-                va_loan_eligible=score_data[3],
-                tiny_house_eligible=score_data[4],
-                zoning_score=score_data[5],
-                price_score=score_data[6],
-                size_score=score_data[7],
-                location_score=score_data[8],
-                passed_checks=score_data[9],
-                failed_checks=score_data[10],
-                warnings=score_data[11],
-                estimated_total_cost=score_data[12],
-                estimated_build_cost=score_data[13],
-                created_at=score_data[14]
-            )
-            
-            lots_with_scores.append(LotWithScore(
-                **lot.dict(),
-                latest_score=lot_score,
-                zoning_data=list(lot.zoning_data)
-            ))
-        
-        logger.info(f"Retrieved {len(lots_with_scores)} top-scored lots",
-                   extra={'correlation_id': correlation_id})
-        
-        return lots_with_scores
-        
-    except Exception as e:
-        logger.error(f"Error getting top-scored lots: {e}",
-                    extra={'correlation_id': correlation_id}, exc_info=True)
-        raise HTTPException(
-            status_code=500,
-            detail={
-                "error": "Internal server error",
-                "message": "Failed to retrieve top-scored lots",
-                "correlation_id": correlation_id
-            }
-        )
-
-
 @router.get("/report/summary", response_model=ScoreReport, tags=["Reports"])
 async def get_score_summary(
     http_request: Request,
@@ -668,76 +627,71 @@ async def get_score_summary(
     correlation_id = get_correlation_id(http_request)
     
     try:
-        # Get aggregate statistics with a single query
-        stats_query = (
-            select(
-                func.count(Lot.id).label('total_lots'),
-                func.count(LotScore.id).label('scored_lots'),
-                func.avg(LotScore.total_score).label('avg_score'),
-                func.sum(func.cast(LotScore.status == ScoreStatus.PASSED, int)).label('passed_count'),
-                func.sum(func.cast(LotScore.status == ScoreStatus.FAILED, int)).label('failed_count'),
-                func.sum(func.cast(LotScore.status == ScoreStatus.PENDING, int)).label('pending_count')
-            )
-            .select_from(
-                Lot.outerjoin(
-                    LotScore,
-                    and_(
-                        Lot.id == LotScore.lot_id,
-                        LotScore.id.in_(
-                            select(func.max(LotScore.id))
-                            .group_by(LotScore.lot_id)
-                        )
-                    )
-                )
-            )
-        )
-        
-        stats_result = await session.execute(stats_query)
-        stats = stats_result.first()
-        
-        # Get top lots (reuse the optimized query from above)
-        top_lots_query = (
-            select(Lot)
-            .join(
-                select(LotScore)
-                .where(
-                    LotScore.id.in_(
-                        select(func.max(LotScore.id))
-                        .group_by(LotScore.lot_id)
-                    )
-                )
-                .where(LotScore.total_score >= 70)
-                .order_by(desc(LotScore.total_score))
-                .limit(10)
-                .subquery(),
-                Lot.id == subquery.c.lot_id
-            )
-            .options(
-                selectinload(Lot.scores),
-                selectinload(Lot.zoning_data)
-            )
-        )
-        
-        top_result = await session.execute(top_lots_query)
-        top_lots = top_result.all()
-        
-        # Prepare top lots with scores
+        from sqlmodel import text as sql_text
+
+        total_lots = (await session.execute(
+            sql_text("SELECT COUNT(*) FROM lot")
+        )).scalar() or 0
+
+        passed_lots = (await session.execute(
+            sql_text("SELECT COUNT(*) FROM lotscore WHERE status = 'passed'")
+        )).scalar() or 0
+
+        failed_lots = (await session.execute(
+            sql_text("SELECT COUNT(*) FROM lotscore WHERE status = 'failed'")
+        )).scalar() or 0
+
+        pending_lots = (await session.execute(
+            sql_text("SELECT COUNT(*) FROM lotscore WHERE status = 'pending'")
+        )).scalar() or 0
+
+        avg_score = (await session.execute(
+            sql_text("SELECT AVG(total_score) FROM lotscore")
+        )).scalar() or 0.0
+
         top_lots_with_scores = []
-        for lot in top_lots:
-            if lot.scores:
-                latest_score = max(lot.scores, key=lambda s: s.created_at)
-                top_lots_with_scores.append(LotWithScore(
-                    **lot.dict(),
-                    latest_score=latest_score,
-                    zoning_data=list(lot.zoning_data)
-                ))
-        
+        top_rows = (await session.execute(
+            sql_text(
+                "SELECT DISTINCT l.id FROM lot l "
+                "JOIN lotscore ls ON l.id = ls.lot_id "
+                "WHERE ls.total_score >= 70 "
+                "ORDER BY ls.total_score DESC LIMIT 10"
+            )
+        )).all()
+
+        if top_rows:
+            top_ids = [row[0] for row in top_rows]
+            top_query = (
+                select(Lot)
+                .where(Lot.id.in_(top_ids))
+                .options(
+                    selectinload(Lot.scores),
+                    selectinload(Lot.zoning_data)
+                )
+            )
+            top_result = await session.execute(top_query)
+            top_lots = top_result.scalars().all()
+
+            for lot in top_lots:
+                if lot.scores:
+                    latest_score = max(lot.scores, key=lambda s: s.created_at)
+                    top_lots_with_scores.append(LotWithScore(
+                        **lot.dict(),
+                        latest_score=latest_score,
+                        zoning_data=list(lot.zoning_data)
+                    ))
+
+            top_lots_with_scores.sort(
+                key=lambda x: x.latest_score.total_score if x.latest_score else 0,
+                reverse=True
+            )
+
         return ScoreReport(
-            total_lots=stats.total_lots or 0,
-            passed_lots=stats.passed_count or 0,
-            failed_lots=stats.failed_count or 0,
-            pending_lots=stats.pending_count or 0,
-            average_score=float(stats.avg_score or 0),
+            total_lots=total_lots,
+            passed_lots=passed_lots,
+            failed_lots=failed_lots,
+            pending_lots=pending_lots,
+            average_score=float(avg_score),
             top_lots=top_lots_with_scores
         )
         
