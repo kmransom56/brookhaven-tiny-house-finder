@@ -451,7 +451,7 @@ async def get_lots(
         query = query.offset(query_params.offset).limit(query_params.limit)
         
         # Execute query
-        result = await session.exec(query)
+        result = await session.execute(query)
         lots = result.all()
         
         # Prepare response with scores
@@ -522,7 +522,7 @@ async def get_lot_with_score(
             .where(Lot.id == lot_id)
         )
         
-        result = await session.exec(query)
+        result = await session.execute(query)
         lot = result.first()
         
         if not lot:
@@ -608,7 +608,7 @@ async def get_top_scored_lots(
             .limit(limit)
         )
         
-        result = await session.exec(query)
+        result = await session.execute(query)
         rows = result.all()
         
         lots_with_scores = []
@@ -692,7 +692,7 @@ async def get_score_summary(
             )
         )
         
-        stats_result = await session.exec(stats_query)
+        stats_result = await session.execute(stats_query)
         stats = stats_result.first()
         
         # Get top lots (reuse the optimized query from above)
@@ -718,7 +718,7 @@ async def get_score_summary(
             )
         )
         
-        top_result = await session.exec(top_lots_query)
+        top_result = await session.execute(top_lots_query)
         top_lots = top_result.all()
         
         # Prepare top lots with scores
@@ -879,7 +879,7 @@ async def run_scraping_and_scoring(
                 try:
                     # Check if lot already exists
                     existing_query = select(Lot).where(Lot.address == listing_data.address)
-                    result = await session.exec(existing_query)
+                    result = await session.execute(existing_query)
                     existing_lot = result.first()
                     
                     if existing_lot:

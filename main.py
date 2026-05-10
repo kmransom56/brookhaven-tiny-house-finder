@@ -231,11 +231,11 @@ async def status(request: Request):
         try:
             async with get_async_session() as session:
                 # Test basic connectivity
-                await session.exec(text("SELECT 1"))
+                await session.execute(text("SELECT 1"))
                 
                 # Get some basic stats
-                lot_count_result = await session.exec(text("SELECT COUNT(*) FROM lot"))
-                lot_count = lot_count_result.first() or 0
+                lot_count_result = await session.execute(text("SELECT COUNT(*) FROM lot"))
+                lot_count = lot_count_result.scalar() or 0
                 
                 health_checks["database"] = {
                     "status": "healthy",

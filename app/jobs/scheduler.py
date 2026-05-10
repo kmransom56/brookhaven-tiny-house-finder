@@ -203,7 +203,7 @@ class JobScheduler:
                         
                         # Check if lot already exists
                         existing_query = select(Lot).where(Lot.address == listing_data.address)
-                        result = await session.exec(existing_query)
+                        result = await session.execute(existing_query)
                         existing_lot = result.first()
                         
                         if existing_lot:
@@ -310,7 +310,7 @@ class JobScheduler:
                     .where(func.date(Lot.last_seen) >= today)
                 )
                 
-                result = await session.exec(query)
+                result = await session.execute(query)
                 today_lots = result.all()
                 
                 lots_with_scores = []
@@ -371,7 +371,7 @@ class JobScheduler:
                     .where(Lot.created_at >= week_start)
                 )
                 
-                result = await session.exec(stats_query)
+                result = await session.execute(stats_query)
                 stats = result.first()
                 
                 summary_data = {
@@ -500,7 +500,7 @@ class JobScheduler:
                     .limit(batch_size)
                 )
                 
-                result = await session.exec(query)
+                result = await session.execute(query)
                 lots_to_rescore = result.all()
                 
                 high_score_lots = []
@@ -547,7 +547,7 @@ class JobScheduler:
             
             # Get or update zoning data with timeout
             existing_zoning_query = select(ZoningData).where(ZoningData.lot_id == lot.id)
-            result = await session.exec(existing_zoning_query)
+            result = await session.execute(existing_zoning_query)
             existing_zoning = result.first()
             
             if not existing_zoning:

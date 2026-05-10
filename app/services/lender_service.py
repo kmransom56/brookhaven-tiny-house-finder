@@ -263,7 +263,7 @@ class LenderMatchingService:
         try:
             # Get existing application
             query = select(ApplicationTracker).where(ApplicationTracker.id == application_id)
-            result = await session.exec(query)
+            result = await session.execute(query)
             application = result.first()
             
             if not application:
@@ -304,7 +304,7 @@ class LenderMatchingService:
                 .order_by(desc(ApplicationTracker.created_at))
             )
             
-            result = await session.exec(query)
+            result = await session.execute(query)
             return result.all()
             
         except Exception as e:
@@ -395,7 +395,7 @@ class LenderMatchingService:
             # Apply pagination
             query = query.offset(offset).limit(limit)
             
-            result = await session.exec(query)
+            result = await session.execute(query)
             return result.all()
             
         except Exception as e:
@@ -431,7 +431,7 @@ class LenderMatchingService:
         try:
             # Get existing lender
             query = select(Lender).where(Lender.id == lender_id)
-            result = await session.exec(query)
+            result = await session.execute(query)
             lender = result.first()
             
             if not lender:
@@ -518,7 +518,7 @@ class LenderMatchingService:
         if specialization_filters:
             query = query.where(or_(*specialization_filters))
         
-        result = await session.exec(query)
+        result = await session.execute(query)
         return result.all()
     
     async def _score_lender_match(

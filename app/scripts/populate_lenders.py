@@ -173,7 +173,7 @@ async def populate_sample_lenders():
             for lender_data in SAMPLE_LENDERS:
                 # Check if lender already exists
                 existing_query = select(Lender).where(Lender.name == lender_data['name'])
-                result = await session.exec(existing_query)
+                result = await session.execute(existing_query)
                 existing_lender = result.first()
                 
                 if existing_lender:

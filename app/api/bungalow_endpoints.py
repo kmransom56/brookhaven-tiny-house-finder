@@ -264,7 +264,7 @@ async def analyze_lot_for_bungalow_court(
             .where(Lot.id == request.lot_id)
         )
         
-        lot_result = await session.exec(lot_query)
+        lot_result = await session.execute(lot_query)
         lot = lot_result.first()
         
         if not lot:
@@ -418,7 +418,7 @@ async def get_bungalow_analysis(
             .where(BungalowCourtAnalysis.id == analysis_id)
         )
         
-        result = await session.exec(query)
+        result = await session.execute(query)
         analysis = result.first()
         
         if not analysis:
@@ -455,7 +455,7 @@ async def get_lot_bungalow_analyses(
             .order_by(desc(BungalowCourtAnalysis.created_at))
         )
         
-        result = await session.exec(query)
+        result = await session.execute(query)
         analyses = result.all()
         
         return [BungalowCourtAnalysisRead(**analysis.dict()) for analysis in analyses]
@@ -482,7 +482,7 @@ async def check_zoning_compliance(
             .where(Lot.id == request.lot_id)
         )
         
-        lot_result = await session.exec(lot_query)
+        lot_result = await session.execute(lot_query)
         lot = lot_result.first()
         
         if not lot:
@@ -788,7 +788,7 @@ async def get_enhanced_lot_view(
             .where(Lot.id == lot_id)
         )
         
-        result = await session.exec(lot_query)
+        result = await session.execute(lot_query)
         lot = result.first()
         
         if not lot:

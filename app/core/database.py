@@ -139,8 +139,8 @@ class DatabaseManager:
         try:
             async with get_async_session() as session:
                 from sqlmodel import text
-                result = await session.exec(text("SELECT 1"))
-                return result.first() == 1
+                result = await session.execute(text("SELECT 1"))
+                return result.scalar() == 1
         except Exception as e:
             logger.error(f"Database health check failed: {e}")
             return False
@@ -153,19 +153,19 @@ class DatabaseManager:
                 from app.models import Lot, LotScore
                 
                 # Get table counts
-                lot_count = await session.exec(text("SELECT COUNT(*) FROM lot"))
-                score_count = await session.exec(text("SELECT COUNT(*) FROM lotscore"))
+                lot_count = await session.execute(text("SELECT COUNT(*) FROM lot"))
+                score_count = await session.execute(text("SELECT COUNT(*) FROM lotscore"))
                 
                 # Get recent activity
-                recent_lots = await session.exec(text("""
+                recent_lots = await session.execute(text("""
                     SELECT COUNT(*) FROM lot 
                     WHERE last_seen >= datetime('now', '-24 hours')
                 """))
                 
                 return {
-                    "total_lots": lot_count.first() or 0,
-                    "total_scores": score_count.first() or 0,
-                    "recent_lots_24h": recent_lots.first() or 0,
+                    "total_lots": lot_count.scalar() or 0,
+                    "total_scores": score_count.scalar() or 0,
+                    "recent_lots_24h": recent_lots.scalar() or 0,
                     "engine_pool_size": engine.pool.size(),
                     "engine_pool_checked_out": engine.pool.checkedout(),
                 }
@@ -183,7 +183,7 @@ class DatabaseManager:
                 cutoff_date = datetime.utcnow() - timedelta(days=days_to_keep)
                 
                 # Clean up old lots that haven't been seen recently
-                result = await session.exec(text("""
+                result = await session.execute(text("""
                     DELETE FROM lot 
                     WHERE last_seen < :cutoff_date 
                     AND created_at < :cutoff_date
