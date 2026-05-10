@@ -1081,3 +1081,404 @@ async def list_letter_types():
         ],
         "companies": CONSTRUCTION_COMPANIES,
     }
+
+
+@router.get("/package/{company_type}")
+async def generate_project_package(
+    company_type: str,
+    owner_name: str = "Keith Ransom",
+    owner_email: str = "",
+    owner_phone: str = "",
+    lot_id: int = None,
+    rent_per_unit: float = 1950,
+):
+    """
+    Generate a complete project hand-off package for a specific company type.
+    Includes cover letter, full financial analysis, project specs, timeline,
+    document checklist, and all relevant details so the company can immediately
+    assign their team.
+
+    company_type: contractor, solar, housing_authority, va_lender
+    """
+    today = datetime.now().strftime("%B %d, %Y")
+    rental_units = 3
+    units = 4
+
+    # Get lot-specific financials if a lot is specified
+    lot_info = None
+    financials = None
+    if lot_id:
+        from app.core.database import get_async_session
+        from sqlmodel import select
+        from sqlalchemy.orm import selectinload
+        from app.models import Lot
+
+        async with get_async_session() as session:
+            query = (
+                select(Lot)
+                .options(selectinload(Lot.scores), selectinload(Lot.zoning_data))
+                .where(Lot.id == lot_id)
+            )
+            result = await session.execute(query)
+            lot = result.scalars().first()
+            if lot:
+                latest_score = max(lot.scores, key=lambda s: s.created_at) if lot.scores else None
+                zoning = lot.zoning_data[0] if lot.zoning_data else None
+                lot_info = {
+                    "address": lot.address,
+                    "price": lot.price,
+                    "acres": lot.acres,
+                    "zoning": zoning.zoning_district if zoning else "TBD",
+                    "parcel_id": zoning.parcel_id if zoning else "TBD",
+                    "lot_area_sqft": zoning.lot_area_sqft if zoning else None,
+                    "overlay": zoning.overlay_district if zoning else None,
+                    "score": latest_score.total_score if latest_score else 0,
+                }
+                financials = build_financial_analysis(
+                    land_cost=lot.price,
+                    rent_per_unit=rent_per_unit,
+                    lot_address=lot.address,
+                    lot_zoning=zoning.zoning_district if zoning else "TBD",
+                    lot_acres=lot.acres,
+                    lot_parcel_id=zoning.parcel_id if zoning else "TBD",
+                    lot_score=latest_score.total_score if latest_score else 0,
+                    lot_id=lot.id,
+                )
+
+    if not financials:
+        financials = build_financial_analysis(rent_per_unit=rent_per_unit)
+
+    lot_addr = lot_info["address"] if lot_info else "TBD — Lot Under Evaluation"
+    lot_zone = lot_info["zoning"] if lot_info else "RS-50 / RS-60 / RS-75 (target)"
+    lot_price = f"${lot_info['price']:,}" if lot_info else "~$140,000 (estimated)"
+    lot_acres_str = f"{lot_info['acres']} acres" if lot_info else "~0.2 acres (target)"
+    lot_parcel = lot_info["parcel_id"] if lot_info else "TBD"
+
+    inv = financials["investment_breakdown"]
+    mo = financials["monthly_expense_breakdown"]
+    inc = financials["monthly_income_breakdown"]
+    prof = financials["profitability_analysis"]
+
+    # --- Build the full project document ---
+    project_doc = f"""{'='*70}
+BROOKHAVEN VETERAN BUNGALOW COURT — PROJECT PACKAGE
+Prepared by: {owner_name}
+Date: {today}
+{'='*70}
+
+EXECUTIVE SUMMARY
+─────────────────
+This document contains all information needed to evaluate and bid on
+a 4-unit smart, off-grid tiny home bungalow court in Brookhaven, GA.
+The development will house military veterans using HUD-VASH vouchers
+(government-guaranteed rent). The project is financed through a VA
+Construction-to-Permanent loan with $0 down payment.
+
+All rental income is guaranteed by the federal HUD-VASH program through
+the DeKalb County Housing Authority. The owner will occupy unit #4.
+
+OWNER / DEVELOPER
+─────────────────
+Name:          {owner_name}
+Email:         {owner_email or '[To be provided]'}
+Phone:         {owner_phone or '[To be provided]'}
+VA Status:     Veteran (VA loan eligible)
+
+{'='*70}
+SECTION 1: LOT DETAILS
+{'='*70}
+Address:       {lot_addr}
+Zoning:        {lot_zone}
+Parcel ID:     {lot_parcel}
+Lot Size:      {lot_acres_str}
+Purchase Price:{lot_price}
+Lot Score:     {lot_info['score'] if lot_info else 'N/A'}/100
+
+Zoning Notes:
+• RS-50/RS-60/RS-75 zones allow single-family tiny homes BY RIGHT
+• No zoning variance or special permit required
+• No zoning meeting needed
+• Permanent foundation required (planned)
+
+{'='*70}
+SECTION 2: DEVELOPMENT SPECIFICATIONS
+{'='*70}
+
+UNIT SPECIFICATIONS (x4 identical units):
+• Size:            ~700 sq ft per unit (≤800 sq ft tiny house standard)
+• Bedrooms:        1 bedroom, 1 bathroom, full kitchen, living area
+• Foundation:      Permanent (slab or pier — meets VA requirements)
+• Construction:    Prefab/modular preferred for cost efficiency
+• Compliance:      Must meet VA appraisal + HUD NSPIRE standards
+
+SMART HOME PACKAGE (per unit):
+• Smart locks with keyless entry (PIN + app)
+• Smart thermostat (Nest or Ecobee)
+• Automated lighting with scenes/schedules
+• Security cameras (exterior) + video doorbell
+• Voice assistant hub (Alexa or Google Home)
+• Centralized app control for all systems
+• Smart smoke/CO detectors
+• Cost estimate: $8,000 per unit ($32,000 total)
+
+OFF-GRID POWER CENTER (shared, 4 units):
+• 20kW solar array (ground mount or carport structure)
+• Battery storage: 2-day autonomy for all 4 units
+  (e.g., 2x Tesla Powerwall or equivalent ~27 kWh)
+• Hybrid wind turbine (supplemental generation)
+• Inverter system with automatic grid failover
+• Net metering interconnection with Georgia Power
+• Monitoring dashboard accessible via app
+• Estimated production: 25,000-30,000 kWh/year
+• Cost estimate: $85,000 total installed
+• Result: Near-zero utility costs for all units
+
+SITE REQUIREMENTS:
+• Foundations for 4 units with proper spacing
+• Shared driveway / parking (6+ spaces)
+• Utility connections: water, sewer, gas (if needed)
+• Electrical pre-wiring for solar interconnection per unit
+• Landscaping and grading
+• Cost estimate: $30,000 site prep + $15,000 permits
+
+{'='*70}
+SECTION 3: FINANCIAL ANALYSIS
+{'='*70}
+
+INVESTMENT BREAKDOWN:
+  Land acquisition:          {lot_price}
+  Construction (4 units):    ${inv['construction']['construction_subtotal']:,}
+    - Prefab homes (4x):     ${inv['construction']['prefab_tiny_homes']['total']:,}
+    - Smart home pkg (4x):   ${inv['construction']['smart_home_packages']['total']:,}
+  Power center:              ${inv['power_center']['power_center_subtotal']:,}
+    - Solar array (20kW):    ${inv['power_center']['solar_array_20kw']:,}
+    - Battery storage:       ${inv['power_center']['battery_storage']:,}
+    - Wind turbine:          ${inv['power_center']['wind_turbine_hybrid']:,}
+    - Installation:          ${inv['power_center']['installation_and_wiring']:,}
+  Site preparation:          ${inv['other_costs']['site_preparation']:,}
+  Permits & fees:            ${inv['other_costs']['permits_and_fees']:,}
+  Contingency (10%):         ${inv['other_costs']['contingency_10_pct']:,}
+                             ──────────
+  GROSS PROJECT COST:        ${inv['gross_project_cost']:,}
+
+  Less federal rebates:
+    HOMES rebate (4x$8K):    ${inv['grants_and_rebates_applied']['federal_homes_rebate']['total']:,}
+    HEAR rebate (4x$14K):    ${inv['grants_and_rebates_applied']['federal_hear_rebate']['total']:,}
+                             ──────────
+  NET PROJECT COST:          ${inv['net_project_cost_after_rebates']:,}
+  VA LOAN AMOUNT:            ${inv['va_loan_amount']:,}
+  DOWN PAYMENT:              $0 (VA benefit)
+
+MONTHLY EXPENSES:
+  Mortgage (P&I):            ${mo['mortgage_principal_and_interest']['monthly']:,.2f}
+    ({mo['mortgage_principal_and_interest']['note']})
+  Property tax:              ${mo['property_tax']['monthly']:,.2f}
+    ({mo['property_tax']['note']})
+  Insurance:                 ${mo['insurance']['monthly']:,.2f}
+  Maintenance reserve:       ${mo['maintenance_reserve']['monthly']:,.2f}
+  Utilities:                 ${mo['utilities']['monthly']:,.2f}
+    ({mo['utilities']['note']})
+                             ──────────
+  TOTAL MONTHLY EXPENSES:    ${mo['total_monthly_expenses']:,.2f}
+  TOTAL ANNUAL EXPENSES:     ${mo['total_annual_expenses']:,.2f}
+
+MONTHLY INCOME (HUD-VASH GUARANTEED):
+  Rent ({inc['gross_rental_income']['rental_units']} units x ${inc['gross_rental_income']['per_unit']:,}):      ${inc['gross_rental_income']['monthly']:,.2f}
+  Vacancy loss ({inc['vacancy_loss']['rate_pct']}%):         -${inc['vacancy_loss']['monthly']:,.2f}
+    ({inc['vacancy_loss']['note']})
+                             ──────────
+  EFFECTIVE GROSS INCOME:    ${inc['effective_gross_income']['monthly']:,.2f}/mo
+                             ${inc['effective_gross_income']['annual']:,.2f}/yr
+
+PROFITABILITY:
+  Net Operating Income:      ${prof['net_operating_income_noi']['monthly']:,.2f}/mo  (${prof['net_operating_income_noi']['annual']:,.2f}/yr)
+  Net Cash Flow:             ${prof['net_cash_flow_after_debt_service']['monthly']:,.2f}/mo  (${prof['net_cash_flow_after_debt_service']['annual']:,.2f}/yr)
+  DSCR:                      {prof['debt_service_coverage_ratio']['dscr']}x (lenders require ≥1.25x)
+  Cap Rate:                  {prof['cap_rate']['rate_pct']}%
+  Break-even Occupancy:      {prof['break_even_occupancy']['rate_pct']}%
+
+5-YEAR EQUITY PROJECTION:
+"""
+    for y in financials["five_year_projection"]:
+        project_doc += f"  Year {y['year']}: Value ${y['property_value']:,}  |  Equity ${y['equity']:,}  |  Loan ${y['loan_balance']:,}\n"
+
+    project_doc += f"""
+{'='*70}
+SECTION 4: FINANCING STRUCTURE
+{'='*70}
+• VA Construction-to-Permanent Loan (single close)
+• 0% down payment (VA benefit)
+• Energy Efficient Mortgage (EEM) add-on covers $85K power center
+• Loan amount: ${inv['va_loan_amount']:,}
+• Interest rate: 6.5% fixed (estimate — subject to market)
+• Term: 30 years
+• Monthly P&I: ${mo['mortgage_principal_and_interest']['monthly']:,.2f}
+
+GRANTS & SUBSIDIES APPLIED:
+• Federal HOMES Rebate: $32,000 (energy efficiency, applied pre-construction)
+• Federal HEAR Rebate: $56,000 (heat pumps, electrical, insulation)
+• GA Solar Property Tax Exemption: 100% on $85K power center (saves ~$850/yr)
+• SSVF Landlord Incentive: ~${int(rent_per_unit * 2 * 3):,} one-time (2 months rent x 3 veterans)
+• HUD-VASH Vouchers: Government-guaranteed rent (near-zero vacancy)
+
+{'='*70}
+SECTION 5: TENANT PROGRAM — HUD-VASH
+{'='*70}
+• All 3 rental units reserved for military veterans
+• Rent paid directly by DeKalb County Housing Authority (not by tenant)
+• Fair market rate: ${rent_per_unit:,.0f}/mo per unit (all-inclusive, utilities included)
+• VA case managers provide tenant support and lease compliance
+• Near-zero vacancy — government matches veterans to available units
+• SSVF program provides landlord incentive payments
+
+Contact for HUD-VASH:
+  DeKalb County Housing Authority
+  750 Commerce Drive, Suite 201, Decatur, GA 30030
+  Phone: (404) 270-2500
+  Web: https://www.dekalbhousing.org
+
+{'='*70}
+SECTION 6: PROJECT TIMELINE
+{'='*70}
+"""
+    phase_timelines = {
+        1: "Month 1-2",
+        2: "Month 2-4",
+        3: "Month 4-6",
+        4: "Month 6-12",
+        5: "Month 12-14",
+    }
+    for phase in PROJECT_PHASES:
+        timeline = phase_timelines.get(phase["phase"], "TBD")
+        project_doc += f"\nPHASE {phase['phase']}: {phase['name']} ({timeline})\n"
+        for step in phase["steps"]:
+            project_doc += f"  {step['order']:2d}. {step['task']}\n"
+            project_doc += f"      Document: {step['document']}\n"
+            project_doc += f"      Agency: {step['agency']}\n"
+            if step.get("notes"):
+                project_doc += f"      Note: {step['notes']}\n"
+
+    project_doc += f"""
+{'='*70}
+SECTION 7: COMPANIES & CONTACTS
+{'='*70}
+
+TINY HOME BUILDERS (Georgia):
+"""
+    for c in CONSTRUCTION_COMPANIES:
+        if c["type"] == "tiny_home_builder":
+            project_doc += f"  • {c['name']} — {c['location']}\n"
+            project_doc += f"    {c['specialty']}\n"
+            project_doc += f"    Web: {c['website']}\n\n"
+
+    project_doc += "SOLAR / OFF-GRID INSTALLERS (Georgia):\n"
+    for c in CONSTRUCTION_COMPANIES:
+        if c["type"] == "solar_installer":
+            project_doc += f"  • {c['name']} — {c['location']}\n"
+            project_doc += f"    {c['specialty']}\n"
+            project_doc += f"    Web: {c['website']}\n\n"
+
+    project_doc += f"""
+{'='*70}
+SECTION 8: RISK MITIGATION
+{'='*70}
+"""
+    for key, value in financials["risk_mitigation_for_lender"].items():
+        label = key.replace("_", " ").upper()
+        project_doc += f"• {label}:\n  {value}\n\n"
+
+    project_doc += f"""{'='*70}
+SECTION 9: ACTION REQUESTED
+{'='*70}
+"""
+    if company_type == "contractor":
+        project_doc += """Please provide:
+1. Fixed-price quote per unit (including smart home package)
+2. Estimated construction timeline (from permit to CO)
+3. Site preparation costs (foundations, utilities, driveways)
+4. Warranty terms and post-construction support
+5. Experience with multi-unit tiny home projects
+6. Experience with VA-standard construction (if any)
+7. References from similar projects
+8. Coordination plan with solar installer for electrical pre-wiring
+
+Please submit your proposal within 30 days.
+"""
+    elif company_type == "solar":
+        project_doc += """Please provide:
+1. Fixed-price quote for complete power center
+   (solar array + battery storage + wind turbine + installation)
+2. Estimated energy production (kWh/year) and utility offset %
+3. Net metering revenue estimate (Georgia Power)
+4. System warranty and maintenance plan
+5. Timeline from permitting to commissioning
+6. Assistance with Georgia Power interconnection application
+7. Experience with multi-unit residential installations
+8. Coordination plan with construction contractor
+
+Please submit your proposal within 30 days.
+"""
+    elif company_type == "housing_authority":
+        project_doc += """I am requesting:
+1. Pre-registration in the HUD-VASH landlord database
+2. Confirmation of fair market rent for 1BR in Brookhaven/DeKalb
+3. Landlord orientation materials or upcoming sessions
+4. Contact with a HUD-VASH case manager for property guidance
+5. NSPIRE inspection scheduling process for new construction
+6. Referral to local SSVF grantee for landlord incentives
+"""
+    elif company_type == "va_lender":
+        project_doc += """I need to understand:
+1. Do you offer VA construction-to-permanent loans?
+2. Can the EEM cover the full power center cost (~$85K)?
+3. Maximum loan amount I qualify for
+4. Can HUD-VASH rental income be used to qualify?
+5. Required documentation
+6. Timeline from application to closing
+7. Experience with multi-unit VA construction loans
+
+I have my VA Certificate of Eligibility available upon request.
+"""
+
+    project_doc += f"""
+{'='*70}
+Prepared by the Brookhaven Veteran Bungalow Court Lot Finder System
+{today}
+{'='*70}
+"""
+
+    # Determine which companies this package should go to
+    target_companies = []
+    if company_type == "contractor":
+        target_companies = [c for c in CONSTRUCTION_COMPANIES if c["type"] == "tiny_home_builder"]
+    elif company_type == "solar":
+        target_companies = [c for c in CONSTRUCTION_COMPANIES if c["type"] == "solar_installer"]
+    elif company_type == "housing_authority":
+        target_companies = [{
+            "name": "DeKalb County Housing Authority",
+            "location": "Decatur, GA",
+            "specialty": "HUD-VASH voucher administration",
+            "website": "https://www.dekalbhousing.org",
+        }]
+    elif company_type == "va_lender":
+        target_companies = [
+            {"name": "Navy Federal Credit Union", "website": "https://www.navyfederal.org", "specialty": "VA loans, multi-unit"},
+            {"name": "Veterans United Home Loans", "website": "https://www.veteransunited.com", "specialty": "VA loan specialist"},
+            {"name": "PennyMac Loan Services", "website": "https://www.pennymac.com", "specialty": "VA construction loans"},
+        ]
+
+    return {
+        "package_type": company_type,
+        "generated": today,
+        "owner": owner_name,
+        "send_to": target_companies,
+        "document": project_doc,
+        "financial_data": financials,
+        "project_tracker": PROJECT_PHASES,
+        "instructions": (
+            "This document contains everything needed for the receiving company "
+            "to evaluate and bid on the project. Print or email the 'document' field "
+            "as the main package. The 'financial_data' field contains the structured "
+            "data for integration into their systems."
+        ),
+    }
