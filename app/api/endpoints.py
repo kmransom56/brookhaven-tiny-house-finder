@@ -320,8 +320,14 @@ async def score_lot_by_coordinates(
         if not address or address == "Unknown Address":
             try:
                 from geopy.geocoders import Nominatim
-                geolocator = Nominatim(user_agent=settings.user_agent, timeout=10)
-                location = geolocator.reverse(f"{request.lat}, {request.lon}")
+                import functools
+                from app.core.config import settings as app_settings
+                geolocator = Nominatim(user_agent=app_settings.user_agent, timeout=10)
+                loop = asyncio.get_event_loop()
+                location = await loop.run_in_executor(
+                    None,
+                    functools.partial(geolocator.reverse, f"{request.lat}, {request.lon}")
+                )
                 if location and location.address:
                     address = location.address
             except Exception as e:
