@@ -800,6 +800,9 @@ function showLotAnalysisResults(lot) {
                     </div>
                     <div class="card-body">
                         <div class="d-grid gap-2">
+                            <button class="btn btn-warning btn-lg" onclick="viewFinancialPackage(${lot.id})">
+                                <i class="fas fa-file-invoice-dollar"></i> Financial Package
+                            </button>
                             <button class="btn btn-primary" onclick="findMatchingLenders(${lot.id})">
                                 <i class="fas fa-university"></i> Find Lenders
                             </button>
@@ -1445,6 +1448,204 @@ function downloadAnalysisReport() {
 
 function scheduleConsultation() {
     showToast('Info', 'Consultation scheduling feature coming soon', 'info');
+}
+
+// Financial Package Display
+async function viewFinancialPackage(lotId) {
+    try {
+        showLoading(true);
+        const response = await fetch(`${API_BASE}/project/financial-analysis/lot/${lotId}?rent_per_unit=1950`);
+        if (!response.ok) throw new Error('Failed to load financial package');
+        const data = await response.json();
+
+        const lot = data.lot_details || {};
+        const inv = data.investment_breakdown;
+        const mo = data.monthly_expense_breakdown;
+        const inc = data.monthly_income_breakdown;
+        const prof = data.profitability_analysis;
+        const risk = data.risk_mitigation_for_lender;
+        const fiveYr = data.five_year_projection || [];
+        const subs = data.additional_income_and_savings;
+
+        const resultsBody = document.getElementById('analysis-results-body');
+        const resultsContainer = document.getElementById('analysis-results');
+
+        resultsBody.innerHTML = `
+            <div class="mb-4">
+                <h4 class="text-primary"><i class="fas fa-file-invoice-dollar"></i> Lender Financial Package</h4>
+                <p class="text-muted">${lot.address || 'Project Analysis'} — ${lot.zoning_district || ''} — Score: ${lot.lot_score || 'N/A'}</p>
+            </div>
+
+            <div class="row">
+                <div class="col-lg-6">
+                    <div class="card mb-3">
+                        <div class="card-header bg-primary text-white"><h5 class="mb-0"><i class="fas fa-coins"></i> Investment Breakdown</h5></div>
+                        <div class="card-body">
+                            <table class="table table-sm">
+                                <tr><td>Land Acquisition</td><td class="text-end">$${inv.land_acquisition.toLocaleString()}</td></tr>
+                                <tr><td>Construction (${inv.construction.prefab_tiny_homes.units} units)</td><td class="text-end">$${inv.construction.construction_subtotal.toLocaleString()}</td></tr>
+                                <tr><td>Power Center (Solar/Battery/Wind)</td><td class="text-end">$${inv.power_center.power_center_subtotal.toLocaleString()}</td></tr>
+                                <tr><td>Site Prep</td><td class="text-end">$${inv.other_costs.site_preparation.toLocaleString()}</td></tr>
+                                <tr><td>Permits</td><td class="text-end">$${inv.other_costs.permits_and_fees.toLocaleString()}</td></tr>
+                                <tr><td>Contingency (10%)</td><td class="text-end">$${inv.other_costs.contingency_10_pct.toLocaleString()}</td></tr>
+                                <tr class="table-secondary"><td><strong>Gross Total</strong></td><td class="text-end"><strong>$${inv.gross_project_cost.toLocaleString()}</strong></td></tr>
+                                <tr class="text-success"><td>HOMES Rebate</td><td class="text-end">${inv.grants_and_rebates_applied.federal_homes_rebate.total.toLocaleString()}</td></tr>
+                                <tr class="text-success"><td>HEAR Rebate</td><td class="text-end">${inv.grants_and_rebates_applied.federal_hear_rebate.total.toLocaleString()}</td></tr>
+                                <tr class="table-primary"><td><strong>Net Project Cost</strong></td><td class="text-end"><strong>$${inv.net_project_cost_after_rebates.toLocaleString()}</strong></td></tr>
+                                <tr><td>VA Loan ($0 down)</td><td class="text-end">$${inv.va_loan_amount.toLocaleString()}</td></tr>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-lg-6">
+                    <div class="card mb-3">
+                        <div class="card-header bg-danger text-white"><h5 class="mb-0"><i class="fas fa-arrow-down"></i> Monthly Expenses</h5></div>
+                        <div class="card-body">
+                            <table class="table table-sm">
+                                <tr><td>Mortgage (P&I)</td><td class="text-end">$${mo.mortgage_principal_and_interest.monthly.toLocaleString()}</td></tr>
+                                <tr><td>Property Tax</td><td class="text-end">$${mo.property_tax.monthly.toLocaleString()}</td></tr>
+                                <tr><td>Insurance</td><td class="text-end">$${mo.insurance.monthly.toLocaleString()}</td></tr>
+                                <tr><td>Maintenance Reserve</td><td class="text-end">$${mo.maintenance_reserve.monthly.toLocaleString()}</td></tr>
+                                <tr><td>Utilities (solar-powered)</td><td class="text-end">$${mo.utilities.monthly}</td></tr>
+                                <tr class="table-danger"><td><strong>Total Expenses</strong></td><td class="text-end"><strong>$${mo.total_monthly_expenses.toLocaleString()}/mo</strong></td></tr>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="card mb-3">
+                        <div class="card-header bg-success text-white"><h5 class="mb-0"><i class="fas fa-arrow-up"></i> Monthly Income (HUD-VASH)</h5></div>
+                        <div class="card-body">
+                            <table class="table table-sm">
+                                <tr><td>Rent (${inc.gross_rental_income.rental_units} units × $${inc.gross_rental_income.per_unit.toLocaleString()})</td><td class="text-end">$${inc.gross_rental_income.monthly.toLocaleString()}</td></tr>
+                                <tr><td>Vacancy Loss (${inc.vacancy_loss.rate_pct}% — govt guaranteed)</td><td class="text-end text-danger">-$${inc.vacancy_loss.monthly.toLocaleString()}</td></tr>
+                                <tr class="table-success"><td><strong>Effective Income</strong></td><td class="text-end"><strong>$${inc.effective_gross_income.monthly.toLocaleString()}/mo</strong></td></tr>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col-lg-4">
+                    <div class="card mb-3 ${prof.net_cash_flow_after_debt_service.monthly >= 0 ? 'border-success' : 'border-warning'}">
+                        <div class="card-body text-center">
+                            <h6 class="text-muted">Net Cash Flow</h6>
+                            <h3 class="${prof.net_cash_flow_after_debt_service.monthly >= 0 ? 'text-success' : 'text-warning'}">
+                                $${prof.net_cash_flow_after_debt_service.monthly.toLocaleString()}/mo
+                            </h3>
+                            <small>$${prof.net_cash_flow_after_debt_service.annual.toLocaleString()}/yr</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-lg-4">
+                    <div class="card mb-3 ${prof.debt_service_coverage_ratio.meets_lender_requirement ? 'border-success' : 'border-danger'}">
+                        <div class="card-body text-center">
+                            <h6 class="text-muted">DSCR</h6>
+                            <h3 class="${prof.debt_service_coverage_ratio.meets_lender_requirement ? 'text-success' : 'text-danger'}">
+                                ${prof.debt_service_coverage_ratio.dscr}x
+                            </h3>
+                            <small>${prof.debt_service_coverage_ratio.meets_lender_requirement ? '✅ Meets 1.25x requirement' : '⚠️ Below 1.25x requirement'}</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-lg-4">
+                    <div class="card mb-3 border-info">
+                        <div class="card-body text-center">
+                            <h6 class="text-muted">Cap Rate</h6>
+                            <h3 class="text-info">${prof.cap_rate.rate_pct}%</h3>
+                            <small>Break-even: ${prof.break_even_occupancy.rate_pct}% occupancy</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card mb-3">
+                <div class="card-header"><h5 class="mb-0"><i class="fas fa-chart-line"></i> 5-Year Equity Projection</h5></div>
+                <div class="card-body">
+                    <table class="table table-sm table-hover">
+                        <thead><tr><th>Year</th><th>Property Value</th><th>Equity</th><th>Loan Balance</th><th>Cumulative Cash Flow</th></tr></thead>
+                        <tbody>
+                            ${fiveYr.map(y => `
+                                <tr>
+                                    <td><strong>Year ${y.year}</strong></td>
+                                    <td>$${y.property_value.toLocaleString()}</td>
+                                    <td class="text-success">$${y.equity.toLocaleString()}</td>
+                                    <td>$${y.loan_balance.toLocaleString()}</td>
+                                    <td class="${y.cumulative_cash_flow >= 0 ? 'text-success' : 'text-warning'}">$${y.cumulative_cash_flow.toLocaleString()}</td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card mb-3">
+                <div class="card-header bg-dark text-white"><h5 class="mb-0"><i class="fas fa-gift"></i> Additional Income & Savings</h5></div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-3 text-center">
+                            <h5 class="text-success">$${subs.ssvf_landlord_incentive.amount.toLocaleString()}</h5>
+                            <small>SSVF Landlord Bonus (one-time)</small>
+                        </div>
+                        <div class="col-md-3 text-center">
+                            <h5 class="text-success">$${subs.solar_property_tax_savings.annual_savings.toLocaleString()}/yr</h5>
+                            <small>Solar Tax Exemption</small>
+                        </div>
+                        <div class="col-md-3 text-center">
+                            <h5 class="text-success">$${subs.vacancy_savings_vs_market.annual_savings.toLocaleString()}/yr</h5>
+                            <small>HUD-VASH Vacancy Savings</small>
+                        </div>
+                        <div class="col-md-3 text-center">
+                            <h5 class="text-info">Net Metering</h5>
+                            <small>Excess solar sold to Georgia Power</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card mb-3">
+                <div class="card-header"><h5 class="mb-0"><i class="fas fa-shield-alt"></i> Lender Risk Mitigation</h5></div>
+                <div class="card-body">
+                    <div class="row">
+                        ${Object.entries(risk).map(([key, value]) => `
+                            <div class="col-md-6 mb-2">
+                                <div class="d-flex align-items-start">
+                                    <i class="fas fa-check-circle text-success mt-1 me-2"></i>
+                                    <div><strong>${key.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}:</strong> ${value}</div>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            </div>
+
+            <div class="d-grid gap-2 d-md-flex justify-content-md-center mt-3">
+                <button class="btn btn-outline-primary" onclick="window.open('${API_BASE}/project/financial-analysis/lot/${lotId}?rent_per_unit=1950', '_blank')">
+                    <i class="fas fa-code"></i> View Raw JSON
+                </button>
+                <button class="btn btn-outline-success" onclick="window.open('${API_BASE}/project/package/va_lender?owner_name=Keith%20Ransom&lot_id=${lotId}&rent_per_unit=1950', '_blank')">
+                    <i class="fas fa-file-alt"></i> Lender Package
+                </button>
+                <button class="btn btn-outline-warning" onclick="window.open('${API_BASE}/project/package/contractor?owner_name=Keith%20Ransom&lot_id=${lotId}&rent_per_unit=1950', '_blank')">
+                    <i class="fas fa-hard-hat"></i> Contractor Package
+                </button>
+                <button class="btn btn-outline-info" onclick="window.open('${API_BASE}/project/package/design_build?owner_name=Keith%20Ransom&lot_id=${lotId}&rent_per_unit=1950', '_blank')">
+                    <i class="fas fa-drafting-compass"></i> Design-Build Package
+                </button>
+            </div>
+        `;
+
+        resultsContainer.style.display = 'block';
+        resultsContainer.scrollIntoView({ behavior: 'smooth' });
+        showToast('Success', 'Financial package loaded', 'success');
+
+    } catch (error) {
+        console.error('Error loading financial package:', error);
+        showToast('Error', 'Failed to load financial package', 'error');
+    } finally {
+        showLoading(false);
+    }
 }
 
 // Initialize app when DOM is ready
