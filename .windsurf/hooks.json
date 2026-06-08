@@ -1,0 +1,57 @@
+{
+  "hooks": {
+    "pre_user_prompt": [
+      {
+        "command": "/home/keith/.codeium/windsurf/agent-memory-log.sh"
+      },
+      {
+        "command": "/home/keith/.codeium/windsurf/agent-memory-inject.sh"
+      }
+    ],
+    "pre_read_code": [
+      {
+        "command": "/home/keith/.codeium/windsurf/agent-memory-log.sh"
+      }
+    ],
+    "post_read_code": [
+      {
+        "command": "/home/keith/.codeium/windsurf/agent-memory-log.sh"
+      }
+    ],
+    "pre_write_code": [
+      {
+        "command": "/home/keith/.codeium/windsurf/agent-memory-log.sh"
+      }
+    ],
+    "post_write_code": [
+      {
+        "command": "/home/keith/.codeium/windsurf/agent-memory-log.sh"
+      }
+    ],
+    "pre_run_command": [
+      {
+        "command": "/home/keith/.codeium/windsurf/agent-memory-log.sh"
+      }
+    ],
+    "post_run_command": [
+      {
+        "command": "/home/keith/.codeium/windsurf/agent-memory-log.sh"
+      }
+    ],
+    "pre_mcp_tool_use": [
+      {
+        "command": "/home/keith/.codeium/windsurf/agent-memory-log.sh"
+      }
+    ],
+    "post_mcp_tool_use": [
+      {
+        "command": "/home/keith/.codeium/windsurf/agent-memory-log.sh"
+      }
+    ],
+    "post_cascade_response": [
+      {
+        "command": "/home/keith/.codeium/windsurf/agent-memory-log.sh"
+      }
+    ]
+  }
+}

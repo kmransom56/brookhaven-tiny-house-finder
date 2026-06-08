@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "client": "antigravity",
+  "hooks": {
+    "sessionStart": [
+      {"command": "~/.claude/hooks/log_event.sh"}
+    ],
+    "beforeCodeGeneration": [
+      {"command": "~/.claude/hooks/inject_memory.sh"}
+    ],
+    "codeGenerated": [
+      {"command": "~/.claude/hooks/log_event.sh"}
+    ],
+    "beforePromptSubmit": [
+      {"command": "~/.claude/hooks/log_event.sh"},
+      {"command": "~/.claude/hooks/inject_memory.sh"}
+    ],
+    "sessionEnd": [
+      {"command": "~/.claude/hooks/log_event.sh"}
+    ]
+  }
+}

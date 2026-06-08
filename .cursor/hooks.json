@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {"command": ".cursor/hooks/log_event.sh"},
+      {"command": ".cursor/hooks/inject_memory.sh"}
+    ],
+    "agentStart": [
+      {"command": ".cursor/hooks/inject_memory.sh"}
+    ],
+    "agentStop": [
+      {"command": ".cursor/hooks/log_event.sh"}
+    ],
+    "beforeSubmitPrompt": [
+      {"command": ".cursor/hooks/log_event.sh"},
+      {"command": ".cursor/hooks/inject_memory.sh"}
+    ],
+    "afterSubmitPrompt": [
+      {"command": ".cursor/hooks/log_event.sh"}
+    ],
+    "preToolUse": [
+      {"command": ".cursor/hooks/log_event.sh"}
+    ],
+    "postToolUse": [
+      {"command": ".cursor/hooks/log_event.sh"}
+    ]
+  }
+}

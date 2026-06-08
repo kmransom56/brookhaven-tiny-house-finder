@@ -1,0 +1,1 @@
+/home/keith/.claude/hooks/inject_memory.sh

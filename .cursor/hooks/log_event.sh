@@ -1,0 +1,1 @@
+/home/keith/.claude/hooks/log_event.sh

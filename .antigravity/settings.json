@@ -1,0 +1,11 @@
+{
+  "agentMemory": {
+    "enabled": true,
+    "neoUri": "${HOOKS_NEO4J_URI}",
+    "neoUser": "${HOOKS_NEO4J_USER}",
+    "neoPassword": "${HOOKS_NEO4J_PASSWORD}",
+    "logAllEvents": true,
+    "injectMemories": true,
+    "searchDepth": 5
+  }
+}
