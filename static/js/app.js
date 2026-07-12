@@ -33,6 +33,8 @@ document.addEventListener('DOMContentLoaded', function() {
     
     // Check system health
     checkSystemHealth();
+
+    loadScrapingPlatforms();
     
     console.log('App Initialization Complete');
 });
@@ -69,7 +71,7 @@ function showSection(sectionId) {
         if (sectionId === 'lots' && map) {
             setTimeout(() => {
                 map.invalidateSize();
-                loadLotsOnMap();
+                loadLots();
             }, 100);
         }
         
@@ -153,7 +155,6 @@ function loadLotsOnMap() {
         if (lot.lat && lot.lon && lot.latest_score) {
             const score = lot.latest_score.total_score;
             const markerColor = getScoreColor(score);
-            const markerIcon = getScoreIcon(score);
             
             const marker = L.marker([lot.lat, lot.lon], {
                 icon: L.divIcon({
@@ -175,6 +176,128 @@ function loadLotsOnMap() {
             
             markersLayer.addLayer(marker);
         }
+    });
+}
+
+function buildLotQueryParams() {
+    const params = new URLSearchParams();
+    params.set('limit', '100');
+
+    const minScore = document.getElementById('min-score');
+    if (minScore && minScore.value) {
+        params.set('min_score', minScore.value);
+    }
+
+    const maxPrice = document.getElementById('max-price');
+    if (maxPrice && maxPrice.value) {
+        params.set('max_price', maxPrice.value);
+    }
+
+    const minAcres = document.getElementById('min-acres');
+    if (minAcres && minAcres.value) {
+        params.set('min_acres', minAcres.value);
+    }
+
+    const zoningFilter = document.getElementById('zoning-filter');
+    if (zoningFilter && zoningFilter.value) {
+        params.set('zoning_districts', zoningFilter.value);
+    }
+
+    const vaOnly = document.getElementById('va-only');
+    if (vaOnly && vaOnly.checked) {
+        params.set('va_eligible_only', 'true');
+    }
+
+    return params;
+}
+
+async function loadLots() {
+    const resultsContainer = document.getElementById('lot-results');
+    if (!resultsContainer) return;
+
+    try {
+        resultsContainer.innerHTML = `
+            <div class="text-center">
+                <div class="spinner-border" role="status">
+                    <span class="visually-hidden">Loading lots...</span>
+                </div>
+                <p class="mt-2">Loading lots...</p>
+            </div>
+        `;
+
+        const params = buildLotQueryParams();
+        const response = await fetch(`${API_BASE}/lots?${params.toString()}`);
+        if (!response.ok) {
+            throw new Error(`Failed to load lots (${response.status})`);
+        }
+
+        currentLots = await response.json();
+        updateLotResults(currentLots);
+        loadLotsOnMap();
+    } catch (error) {
+        console.error('Error loading lots:', error);
+        resultsContainer.innerHTML = `
+            <div class="alert alert-danger mb-0">
+                Failed to load lot results. Please try again.
+            </div>
+        `;
+        showToast('Error', 'Failed to load lot results', 'error');
+    }
+}
+
+function updateLotResults(lots) {
+    const resultsContainer = document.getElementById('lot-results');
+    if (!resultsContainer) return;
+
+    if (!lots || lots.length === 0) {
+        resultsContainer.innerHTML = `
+            <div class="text-center text-muted">
+                <i class="fas fa-search fa-2x mb-3"></i>
+                <p>No lots match your filters.</p>
+                <p class="small">Try adjusting filters or run a scraping job.</p>
+            </div>
+        `;
+        return;
+    }
+
+    resultsContainer.innerHTML = '';
+
+    lots.forEach(lot => {
+        const score = lot.latest_score;
+        const scoreValue = score ? score.total_score : 0;
+        const scoreClass = score ? getScoreClass(scoreValue) : 'poor';
+
+        const card = document.createElement('div');
+        card.className = 'lot-result-card';
+        card.dataset.lotId = lot.id;
+        card.innerHTML = `
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <h6 class="mb-0">${lot.address || 'Unknown Address'}</h6>
+                <span class="score-badge ${scoreClass}">${scoreValue.toFixed(1)}</span>
+            </div>
+            <div class="row small text-muted mb-2">
+                <div class="col-6">$${lot.price?.toLocaleString() || 'N/A'}</div>
+                <div class="col-6">${lot.acres ?? 'N/A'} acres</div>
+            </div>
+            <div class="small mb-2">
+                <strong>Zoning:</strong> ${lot.zoning_data?.[0]?.zoning_district || 'Unknown'}
+            </div>
+            <div class="d-flex gap-2">
+                <button class="btn btn-sm btn-primary" onclick="viewLotDetails(${lot.id})">
+                    <i class="fas fa-eye"></i> View
+                </button>
+                <button class="btn btn-sm btn-outline-secondary" onclick="analyzeLot(${lot.id})">
+                    <i class="fas fa-calculator"></i> Analyze
+                </button>
+            </div>
+        `;
+
+        card.addEventListener('click', function(event) {
+            if (event.target.closest('button')) return;
+            selectLot(lot);
+        });
+
+        resultsContainer.appendChild(card);
     });
 }
 
@@ -590,6 +713,83 @@ async function handleBungalowAnalysis(e) {
         
     } catch (error) {
         console.error('Error analyzing bungalow court:', error);
+        showToast('Error', error.message, 'error');
+    } finally {
+        showLoading(false);
+    }
+}
+
+const LENDER_TYPE_MAP = {
+    BANK: 'community_bank',
+    CREDIT_UNION: 'credit_union',
+    MORTGAGE_BROKER: 'conventional',
+    ONLINE: 'conventional',
+    PORTFOLIO: 'portfolio',
+};
+
+async function handleAddLender(e) {
+    e.preventDefault();
+
+    const lenderTypeInput = document.getElementById('lender-type').value;
+    const lenderType = LENDER_TYPE_MAP[lenderTypeInput] || lenderTypeInput.toLowerCase();
+    const currentRate = parseFloat(document.getElementById('current-rate').value);
+    const minCreditScore = document.getElementById('min-credit-score').value;
+
+    const loanPrograms = [];
+    if (document.getElementById('supports-va').checked) loanPrograms.push('va');
+    if (document.getElementById('supports-conventional').checked) {
+        loanPrograms.push('conventional');
+    }
+    if (document.getElementById('supports-usda').checked) loanPrograms.push('usda');
+
+    const formData = {
+        name: document.getElementById('lender-name').value.trim(),
+        lender_type: lenderType,
+        va_approved: document.getElementById('supports-va').checked,
+        contact_info: {
+            email: document.getElementById('contact-email').value.trim() || undefined,
+            phone: document.getElementById('contact-phone').value.trim() || undefined,
+            website: document.getElementById('website-url').value.trim() || undefined,
+        },
+        loan_programs: loanPrograms,
+        notes: document.getElementById('lender-notes').value.trim() || null,
+    };
+
+    if (!Number.isNaN(currentRate)) {
+        formData.interest_rate_range_low = currentRate;
+        formData.interest_rate_range_high = currentRate;
+    }
+
+    if (minCreditScore) {
+        formData.requirements = { min_credit_score: parseInt(minCreditScore, 10) };
+    }
+
+    try {
+        showLoading(true);
+
+        const response = await fetch(`${API_BASE}/bungalow/lenders`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(formData),
+        });
+
+        if (!response.ok) {
+            const error = await response.json();
+            throw new Error(error.detail || 'Failed to add lender');
+        }
+
+        const lender = await response.json();
+        showToast('Success', `Added lender: ${lender.name}`, 'success');
+
+        const modal = bootstrap.Modal.getInstance(document.getElementById('addLenderModal'));
+        if (modal) modal.hide();
+
+        document.getElementById('add-lender-form').reset();
+        await loadLenders();
+    } catch (error) {
+        console.error('Error adding lender:', error);
         showToast('Error', error.message, 'error');
     } finally {
         showLoading(false);
@@ -1202,25 +1402,73 @@ function showToast(title, message, type = 'info') {
 }
 
 // Admin Functions
+async function loadScrapingPlatforms() {
+    const select = document.getElementById('scrape-platforms');
+    if (!select) return;
+
+    try {
+        const response = await fetch(`${API_BASE}/scraping/platforms`);
+        if (!response.ok) return;
+        const data = await response.json();
+        while (select.firstChild) {
+            select.removeChild(select.firstChild);
+        }
+
+        const allOption = document.createElement('option');
+        allOption.value = 'all';
+        allOption.textContent = 'All listing platforms';
+        select.appendChild(allOption);
+
+        (data.listing || []).forEach(platform => {
+            const option = document.createElement('option');
+            option.value = platform.key;
+            let label = platform.name;
+            if (platform.rate_limited) label += ' (rate-limited)';
+            if (platform.requires_api_key) label += ' (API key)';
+            option.textContent = label;
+            select.appendChild(option);
+        });
+    } catch (error) {
+        console.error('Error loading scraping platforms:', error);
+    }
+}
+
 async function triggerScrapingJob() {
     try {
         showLoading(true);
+
+        const platformSelect = document.getElementById('scrape-platforms');
+        const maxPagesInput = document.getElementById('scrape-max-pages');
+        const selectedPlatforms = platformSelect
+            ? Array.from(platformSelect.selectedOptions).map(o => o.value)
+            : [];
+        const maxPages = maxPagesInput ? parseInt(maxPagesInput.value, 10) || 1 : 1;
+
+        const payload = {
+            max_pages: maxPages,
+            platforms: selectedPlatforms.length ? selectedPlatforms : null
+        };
         
         const response = await fetch(`${API_BASE}/scraping/run`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
             },
-            body: JSON.stringify({
-                max_pages: 3,
-                platforms: null
-            })
+            body: JSON.stringify(payload)
         });
         
         if (!response.ok) throw new Error('Failed to start scraping job');
         
         const result = await response.json();
-        showToast('Success', 'Scraping job started successfully', 'success');
+        showToast('Success', 'Scraping job started. This may take a minute...', 'success');
+
+        // Background job runs asynchronously; refresh after a short delay
+        await new Promise(resolve => setTimeout(resolve, 5000));
+        await loadDashboardData();
+        if (document.getElementById('lots')?.classList.contains('active')) {
+            await loadLots();
+        }
+        showToast('Info', 'Scraping job finished. Dashboard and lot data refreshed.', 'info');
         
     } catch (error) {
         console.error('Error starting scraping job:', error);
@@ -1377,10 +1625,8 @@ function getCurrentLocation() {
     }
 }
 
-// Placeholder functions for features to be implemented
 function applyFilters() {
-    showToast('Info', 'Applying filters...', 'info');
-    // Implementation would go here
+    loadLots();
 }
 
 function viewLotDetails(lotId) {
@@ -1388,8 +1634,13 @@ function viewLotDetails(lotId) {
 }
 
 function selectLot(lot) {
-    console.log('Selected lot:', lot);
-    // Implementation would go here
+    document.querySelectorAll('.lot-result-card').forEach(card => {
+        card.classList.toggle('selected', card.dataset.lotId === String(lot.id));
+    });
+
+    if (lot.lat && lot.lon && map) {
+        map.setView([lot.lat, lot.lon], 15);
+    }
 }
 
 function findMatchingLenders(lotId) {
@@ -1415,7 +1666,10 @@ function viewLenderDetails(lenderId) {
 }
 
 function saveLender() {
-    showToast('Info', 'Add lender feature coming soon', 'info');
+    const form = document.getElementById('add-lender-form');
+    if (form) {
+        form.requestSubmit();
+    }
 }
 
 function exportData() {

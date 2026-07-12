@@ -1,6 +1,7 @@
 """
 Database configuration and connection management with performance fixes
 """
+
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlmodel import SQLModel
 from app.core.config import settings
@@ -38,7 +39,7 @@ AsyncSessionLocal = async_sessionmaker(
     class_=AsyncSession,
     expire_on_commit=False,
     autoflush=True,
-    autocommit=False
+    autocommit=False,
 )
 
 
@@ -47,11 +48,12 @@ async def create_db_and_tables():
     try:
         # Import all models to ensure they're registered
         from app.models import Lot, ZoningData, LotScore
-        
+
         async with engine.begin() as conn:
             # Create all tables
             await conn.run_sync(SQLModel.metadata.create_all)
-            
+            await conn.run_sync(_ensure_lot_schema_columns)
+
             # Create performance indexes (one statement at a time for aiosqlite)
             for idx_stmt in [
                 "CREATE INDEX IF NOT EXISTS idx_lot_address ON lot(address)",
@@ -59,6 +61,7 @@ async def create_db_and_tables():
                 "CREATE INDEX IF NOT EXISTS idx_lot_last_seen ON lot(last_seen)",
                 "CREATE INDEX IF NOT EXISTS idx_lot_created_at ON lot(created_at)",
                 "CREATE INDEX IF NOT EXISTS idx_lot_lat_lon ON lot(lat, lon)",
+                "CREATE INDEX IF NOT EXISTS idx_lot_parcel_id ON lot(parcel_id)",
                 "CREATE INDEX IF NOT EXISTS idx_zoning_lot_id ON zoningdata(lot_id)",
                 "CREATE INDEX IF NOT EXISTS idx_zoning_district ON zoningdata(zoning_district)",
                 "CREATE INDEX IF NOT EXISTS idx_zoning_parcel_id ON zoningdata(parcel_id)",
@@ -70,9 +73,9 @@ async def create_db_and_tables():
                 "CREATE INDEX IF NOT EXISTS idx_score_tiny_eligible ON lotscore(tiny_house_eligible)",
             ]:
                 await conn.execute(text(idx_stmt))
-            
+
         logger.info("Database tables and indexes created successfully")
-        
+
     except Exception as e:
         logger.error(f"Error creating database tables: {e}")
         raise
@@ -109,8 +112,10 @@ from sqlmodel import Session, create_engine
 sync_engine = create_engine(
     settings.database_url.replace("+aiosqlite", ""),  # Remove async driver
     echo=settings.debug,
-    connect_args={"check_same_thread": False} if "sqlite" in settings.database_url else {},
-    pool_pre_ping=True
+    connect_args=(
+        {"check_same_thread": False} if "sqlite" in settings.database_url else {}
+    ),
+    pool_pre_ping=True,
 )
 
 
@@ -129,71 +134,90 @@ def get_sync_session():
 
 class DatabaseManager:
     """Database manager with health monitoring and connection management"""
-    
+
     def __init__(self):
         self.engine = engine
         self.async_session_maker = AsyncSessionLocal
-    
+
     async def health_check(self) -> bool:
         """Check database connectivity"""
         try:
             async with get_async_session() as session:
                 from sqlmodel import text
+
                 result = await session.execute(text("SELECT 1"))
                 return result.scalar() == 1
         except Exception as e:
             logger.error(f"Database health check failed: {e}")
             return False
-    
+
     async def get_stats(self) -> dict:
         """Get database statistics"""
         try:
             async with get_async_session() as session:
                 from sqlmodel import text
                 from app.models import Lot, LotScore
-                
+
                 # Get table counts
                 lot_count = await session.execute(text("SELECT COUNT(*) FROM lot"))
-                score_count = await session.execute(text("SELECT COUNT(*) FROM lotscore"))
-                
+                score_count = await session.execute(
+                    text("SELECT COUNT(*) FROM lotscore")
+                )
+
                 # Get recent activity
-                recent_lots = await session.execute(text("""
+                recent_lots = await session.execute(
+                    text(
+                        """
                     SELECT COUNT(*) FROM lot 
                     WHERE last_seen >= datetime('now', '-24 hours')
-                """))
-                
+                """
+                    )
+                )
+
+                pool = engine.pool
+                pool_stats = {}
+                if hasattr(pool, "size") and hasattr(pool, "checkedout"):
+                    pool_stats = {
+                        "engine_pool_size": pool.size(),
+                        "engine_pool_checked_out": pool.checkedout(),
+                    }
+
                 return {
                     "total_lots": lot_count.scalar() or 0,
                     "total_scores": score_count.scalar() or 0,
                     "recent_lots_24h": recent_lots.scalar() or 0,
-                    "engine_pool_size": engine.pool.size(),
-                    "engine_pool_checked_out": engine.pool.checkedout(),
+                    **pool_stats,
                 }
         except Exception as e:
             logger.error(f"Error getting database stats: {e}")
             return {}
-    
+
     async def cleanup_old_data(self, days_to_keep: int = 90):
         """Clean up old data to prevent database bloat"""
         try:
             async with get_async_session() as session:
                 from sqlmodel import text
                 from datetime import datetime, timedelta
-                
+
                 cutoff_date = datetime.utcnow() - timedelta(days=days_to_keep)
-                
+
                 # Clean up old lots that haven't been seen recently
-                result = await session.execute(text("""
+                result = await session.execute(
+                    text(
+                        """
                     DELETE FROM lot 
                     WHERE last_seen < :cutoff_date 
                     AND created_at < :cutoff_date
-                """), {"cutoff_date": cutoff_date})
-                
+                """
+                    ),
+                    {"cutoff_date": cutoff_date},
+                )
+
                 deleted_count = result.rowcount
                 logger.info(f"Cleaned up {deleted_count} old lot records")
-                
+
                 return {"deleted_lots": deleted_count}
-                
+
         except Exception as e:
             logger.error(f"Error cleaning up old data: {e}")
             return {"error": str(e)}
@@ -201,6 +225,34 @@ class DatabaseManager:
 
 # Global database manager instance
 db_manager = DatabaseManager()
+
+
+def _ensure_lot_schema_columns(connection):
+    """Add new Lot columns for existing SQLite databases."""
+    if "sqlite" not in settings.database_url:
+        return
+    columns = {
+        "source_urls": "TEXT",
+        "parcel_id": "TEXT",
+        "city": "TEXT",
+        "county": "TEXT",
+        "state": "TEXT",
+        "zip_code": "TEXT",
+        "is_tax_sale": "BOOLEAN DEFAULT 0",
+        "is_county_owned": "BOOLEAN DEFAULT 0",
+    }
+    existing = {
+        row[1] for row in connection.execute(text("PRAGMA table_info(lot)")).fetchall()
+    }
+    for name, col_type in columns.items():
+        if name not in existing:
+            connection.execute(text(f"ALTER TABLE lot ADD COLUMN {name} {col_type}"))
+
+    if "source_urls" in existing or "source_urls" in columns:
+        connection.execute(
+            text("UPDATE lot SET source_urls = '[]' WHERE source_urls IS NULL")
+        )
+
 
 # Import text for raw SQL queries
 from sqlmodel import text

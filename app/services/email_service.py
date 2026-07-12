@@ -1,6 +1,7 @@
 """
 Email notification system using SMTP for high-scoring lots
 """
+
 import logging
 import smtplib
 import ssl
@@ -11,7 +12,13 @@ from email import encoders
 from typing import List, Optional, Dict
 from datetime import datetime
 from dataclasses import dataclass
-from app.models import Lot, LotScore, LotWithScore, BungalowCourtWithDetails, LenderMatchRead
+from app.models import (
+    Lot,
+    LotScore,
+    LotWithScore,
+    BungalowCourtWithDetails,
+    LenderMatchRead,
+)
 from app.models.bungalow_court import FinancialAnalysisResponse
 from app.core.config import settings
 import aiosmtplib
@@ -23,6 +30,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class NotificationPreferences:
     """User notification preferences"""
+
     email: str
     min_score_threshold: float = 70.0
     max_price_threshold: Optional[int] = None
@@ -33,7 +41,7 @@ class NotificationPreferences:
 
 class EmailNotificationService:
     """Service for sending email notifications about lot findings"""
-    
+
     def __init__(self):
         self.smtp_host = settings.smtp_host
         self.smtp_port = settings.smtp_port
@@ -41,137 +49,156 @@ class EmailNotificationService:
         self.smtp_password = settings.smtp_password
         self.from_email = settings.smtp_user
         self.to_email = settings.notify_email
-    
+
     async def send_high_score_alert(self, lot_with_score: LotWithScore) -> bool:
         """Send immediate alert for high-scoring lot"""
         if not self._can_send_email():
             logger.warning("Email not configured, skipping notification")
             return False
-        
+
         try:
             subject = f"🏠 High-Scoring Lot Found: {lot_with_score.address}"
-            
+
             html_content = await self._generate_lot_alert_html(lot_with_score)
             text_content = await self._generate_lot_alert_text(lot_with_score)
-            
+
             success = await self._send_email(subject, text_content, html_content)
-            
+
             if success:
                 logger.info(f"Sent high-score alert for lot {lot_with_score.id}")
-            
+
             return success
-            
+
         except Exception as e:
             logger.error(f"Error sending high-score alert: {e}")
             return False
-    
+
     async def send_daily_digest(self, lots_with_scores: List[LotWithScore]) -> bool:
         """Send daily digest of all scored lots"""
         if not self._can_send_email() or not lots_with_scores:
             return False
-        
+
         try:
             today = datetime.now().strftime("%B %d, %Y")
             subject = f"📊 Daily Lot Digest - {today} ({len(lots_with_scores)} lots)"
-            
+
             html_content = await self._generate_digest_html(lots_with_scores)
             text_content = await self._generate_digest_text(lots_with_scores)
-            
+
             success = await self._send_email(subject, text_content, html_content)
-            
+
             if success:
                 logger.info(f"Sent daily digest with {len(lots_with_scores)} lots")
-            
+
             return success
-            
+
         except Exception as e:
             logger.error(f"Error sending daily digest: {e}")
             return False
-    
-    async def send_bungalow_analysis_alert(self, analysis: BungalowCourtWithDetails, financial_analysis: FinancialAnalysisResponse) -> bool:
+
+    async def send_bungalow_analysis_alert(
+        self,
+        analysis: BungalowCourtWithDetails,
+        financial_analysis: FinancialAnalysisResponse,
+    ) -> bool:
         """Send alert for promising bungalow court analysis"""
         if not self._can_send_email():
-            logger.warning("Email not configured, skipping bungalow analysis notification")
+            logger.warning(
+                "Email not configured, skipping bungalow analysis notification"
+            )
             return False
-        
+
         try:
             subject = f"🏘️ Bungalow Court Opportunity: {analysis.unit_count} units, DSCR {financial_analysis.debt_service_coverage_ratio:.2f}"
-            
-            html_content = await self._generate_bungalow_analysis_html(analysis, financial_analysis)
-            text_content = await self._generate_bungalow_analysis_text(analysis, financial_analysis)
-            
+
+            html_content = await self._generate_bungalow_analysis_html(
+                analysis, financial_analysis
+            )
+            text_content = await self._generate_bungalow_analysis_text(
+                analysis, financial_analysis
+            )
+
             success = await self._send_email(subject, text_content, html_content)
-            
+
             if success:
                 logger.info(f"Sent bungalow analysis alert for analysis {analysis.id}")
-            
+
             return success
-            
+
         except Exception as e:
             logger.error(f"Error sending bungalow analysis alert: {e}")
             return False
-    
-    async def send_lender_match_notification(self, analysis: BungalowCourtWithDetails, lender_matches: List[LenderMatchRead]) -> bool:
+
+    async def send_lender_match_notification(
+        self, analysis: BungalowCourtWithDetails, lender_matches: List[LenderMatchRead]
+    ) -> bool:
         """Send notification about matched lenders"""
         if not self._can_send_email() or not lender_matches:
             return False
-        
+
         try:
-            top_lenders = sorted(lender_matches, key=lambda x: x.match_score, reverse=True)[:5]
+            top_lenders = sorted(
+                lender_matches, key=lambda x: x.match_score, reverse=True
+            )[:5]
             subject = f"💰 {len(top_lenders)} Lender Matches for Bungalow Court Project"
-            
+
             html_content = await self._generate_lender_match_html(analysis, top_lenders)
             text_content = await self._generate_lender_match_text(analysis, top_lenders)
-            
+
             success = await self._send_email(subject, text_content, html_content)
-            
+
             if success:
-                logger.info(f"Sent lender match notification with {len(top_lenders)} lenders")
-            
+                logger.info(
+                    f"Sent lender match notification with {len(top_lenders)} lenders"
+                )
+
             return success
-            
+
         except Exception as e:
             logger.error(f"Error sending lender match notification: {e}")
             return False
+
+    async def send_weekly_summary(self, summary_data: Dict) -> bool:
         """Send weekly summary report"""
         if not self._can_send_email():
             return False
-        
+
         try:
-            subject = f"📈 Weekly Lot Summary - {summary_data.get('week_range', 'This Week')}"
-            
+            subject = (
+                f"📈 Weekly Lot Summary - {summary_data.get('week_range', 'This Week')}"
+            )
+
             html_content = await self._generate_summary_html(summary_data)
             text_content = await self._generate_summary_text(summary_data)
-            
+
             success = await self._send_email(subject, text_content, html_content)
-            
+
             if success:
                 logger.info("Sent weekly summary report")
-            
+
             return success
-            
+
         except Exception as e:
             logger.error(f"Error sending weekly summary: {e}")
             return False
-    
-    async def send_weekly_summary(self, summary_data: Dict) -> bool:
+
+    async def _send_email(
+        self, subject: str, text_content: str, html_content: Optional[str] = None
+    ) -> bool:
         """Send email using aiosmtplib"""
         try:
             message = MIMEMultipart("alternative")
             message["Subject"] = subject
             message["From"] = self.from_email
             message["To"] = self.to_email
-            
-            # Add text part
+
             text_part = MIMEText(text_content, "plain")
             message.attach(text_part)
-            
-            # Add HTML part if provided
+
             if html_content:
                 html_part = MIMEText(html_content, "html")
                 message.attach(html_part)
-            
-            # Send email
+
             await aiosmtplib.send(
                 message,
                 hostname=self.smtp_host,
@@ -180,18 +207,18 @@ class EmailNotificationService:
                 username=self.smtp_user,
                 password=self.smtp_password,
             )
-            
+
             return True
-            
+
         except Exception as e:
             logger.error(f"Failed to send email: {e}")
             return False
-    
+
     async def _generate_lot_alert_html(self, lot_with_score: LotWithScore) -> str:
         """Generate HTML content for individual lot alert"""
         score = lot_with_score.latest_score
         zoning = lot_with_score.zoning_data[0] if lot_with_score.zoning_data else None
-        
+
         html = f"""
         <html>
         <head>
@@ -256,14 +283,14 @@ class EmailNotificationService:
         </body>
         </html>
         """
-        
+
         return html
-    
+
     async def _generate_lot_alert_text(self, lot_with_score: LotWithScore) -> str:
         """Generate text content for individual lot alert"""
         score = lot_with_score.latest_score
         zoning = lot_with_score.zoning_data[0] if lot_with_score.zoning_data else None
-        
+
         text = f"""
 HIGH-SCORING LOT FOUND!
 
@@ -291,19 +318,31 @@ Found on: {lot_with_score.last_seen.strftime('%B %d, %Y at %I:%M %p')}
 ---
 This alert was generated by the Tiny House Lot Finder system.
         """.strip()
-        
+
         return text
-    
+
     async def _generate_digest_html(self, lots_with_scores: List[LotWithScore]) -> str:
         """Generate HTML content for daily digest"""
         # Sort by score descending
-        sorted_lots = sorted(lots_with_scores, key=lambda x: x.latest_score.total_score if x.latest_score else 0, reverse=True)
-        
+        sorted_lots = sorted(
+            lots_with_scores,
+            key=lambda x: x.latest_score.total_score if x.latest_score else 0,
+            reverse=True,
+        )
+
         # Get summary stats
         total_lots = len(sorted_lots)
-        high_score_lots = [lot for lot in sorted_lots if lot.latest_score and lot.latest_score.total_score >= 80]
-        va_eligible_lots = [lot for lot in sorted_lots if lot.latest_score and lot.latest_score.va_loan_eligible]
-        
+        high_score_lots = [
+            lot
+            for lot in sorted_lots
+            if lot.latest_score and lot.latest_score.total_score >= 80
+        ]
+        va_eligible_lots = [
+            lot
+            for lot in sorted_lots
+            if lot.latest_score and lot.latest_score.va_loan_eligible
+        ]
+
         html = f"""
         <html>
         <head>
@@ -333,11 +372,15 @@ This alert was generated by the Tiny House Lot Finder system.
             
             <h3>Lot Details</h3>
         """
-        
+
         for lot in sorted_lots[:20]:  # Limit to top 20
             score = lot.latest_score
-            score_class = "high-score" if score.total_score >= 80 else "medium-score" if score.total_score >= 60 else "low-score"
-            
+            score_class = (
+                "high-score"
+                if score.total_score >= 80
+                else "medium-score" if score.total_score >= 60 else "low-score"
+            )
+
             html += f"""
             <div class="lot-item {score_class}">
                 <h4>{lot.address}</h4>
@@ -349,7 +392,7 @@ This alert was generated by the Tiny House Lot Finder system.
                 <p><a href="{lot.source_url}" target="_blank">View Listing</a></p>
             </div>
             """
-        
+
         html += """
             <hr>
             <p style="color: #666; font-size: 12px;">
@@ -358,17 +401,29 @@ This alert was generated by the Tiny House Lot Finder system.
         </body>
         </html>
         """
-        
+
         return html
-    
+
     async def _generate_digest_text(self, lots_with_scores: List[LotWithScore]) -> str:
         """Generate text content for daily digest"""
-        sorted_lots = sorted(lots_with_scores, key=lambda x: x.latest_score.total_score if x.latest_score else 0, reverse=True)
-        
+        sorted_lots = sorted(
+            lots_with_scores,
+            key=lambda x: x.latest_score.total_score if x.latest_score else 0,
+            reverse=True,
+        )
+
         total_lots = len(sorted_lots)
-        high_score_lots = [lot for lot in sorted_lots if lot.latest_score and lot.latest_score.total_score >= 80]
-        va_eligible_lots = [lot for lot in sorted_lots if lot.latest_score and lot.latest_score.va_loan_eligible]
-        
+        high_score_lots = [
+            lot
+            for lot in sorted_lots
+            if lot.latest_score and lot.latest_score.total_score >= 80
+        ]
+        va_eligible_lots = [
+            lot
+            for lot in sorted_lots
+            if lot.latest_score and lot.latest_score.va_loan_eligible
+        ]
+
         text = f"""
 DAILY LOT DIGEST - {datetime.now().strftime('%B %d, %Y')}
 
@@ -379,7 +434,7 @@ SUMMARY:
 
 TOP LOTS:
         """
-        
+
         for i, lot in enumerate(sorted_lots[:10], 1):  # Top 10
             score = lot.latest_score
             text += f"""
@@ -388,15 +443,15 @@ TOP LOTS:
    VA Eligible: {'Yes' if score.va_loan_eligible else 'No'} | Tiny House Eligible: {'Yes' if score.tiny_house_eligible else 'No'}
    Link: {lot.source_url}
             """
-        
+
         text += """
 
 ---
 This digest was generated by the Tiny House Lot Finder system.
         """
-        
+
         return text.strip()
-    
+
     async def _generate_summary_html(self, summary_data: Dict) -> str:
         """Generate HTML for weekly summary"""
         return f"""
@@ -410,7 +465,7 @@ This digest was generated by the Tiny House Lot Finder system.
         </body>
         </html>
         """
-    
+
     async def _generate_summary_text(self, summary_data: Dict) -> str:
         """Generate text for weekly summary"""
         return f"""
@@ -421,18 +476,24 @@ Lots Found: {summary_data.get('total_lots', 0)}
 High Scorers: {summary_data.get('high_score_count', 0)}
 Average Score: {summary_data.get('avg_score', 0):.1f}
         """.strip()
-    
+
     def _can_send_email(self) -> bool:
         """Check if email configuration is valid"""
-        return all([
-            self.smtp_user,
-            self.smtp_password,
-            self.to_email,
-            self.smtp_host,
-            self.smtp_port
-        ])
-    
-    async def _generate_bungalow_analysis_html(self, analysis: BungalowCourtWithDetails, financial_analysis: FinancialAnalysisResponse) -> str:
+        return all(
+            [
+                self.smtp_user,
+                self.smtp_password,
+                self.to_email,
+                self.smtp_host,
+                self.smtp_port,
+            ]
+        )
+
+    async def _generate_bungalow_analysis_html(
+        self,
+        analysis: BungalowCourtWithDetails,
+        financial_analysis: FinancialAnalysisResponse,
+    ) -> str:
         """Generate HTML content for bungalow court analysis alert"""
         html = f"""
         <html>
@@ -498,10 +559,14 @@ Average Score: {summary_data.get('avg_score', 0):.1f}
         </body>
         </html>
         """
-        
+
         return html
-    
-    async def _generate_bungalow_analysis_text(self, analysis: BungalowCourtWithDetails, financial_analysis: FinancialAnalysisResponse) -> str:
+
+    async def _generate_bungalow_analysis_text(
+        self,
+        analysis: BungalowCourtWithDetails,
+        financial_analysis: FinancialAnalysisResponse,
+    ) -> str:
         """Generate text content for bungalow court analysis alert"""
         text = f"""
 BUNGALOW COURT DEVELOPMENT OPPORTUNITY
@@ -531,10 +596,12 @@ Loan-to-Value Ratio: {financial_analysis.loan_to_value_ratio:.1%}
 ---
 This analysis was generated by the Enhanced Brookhaven Bungalow Court system.
         """.strip()
-        
+
         return text
-    
-    async def _generate_lender_match_html(self, analysis: BungalowCourtWithDetails, lender_matches: List[LenderMatchRead]) -> str:
+
+    async def _generate_lender_match_html(
+        self, analysis: BungalowCourtWithDetails, lender_matches: List[LenderMatchRead]
+    ) -> str:
         """Generate HTML content for lender match notification"""
         html = f"""
         <html>
@@ -556,11 +623,11 @@ This analysis was generated by the Enhanced Brookhaven Bungalow Court system.
             
             <h3>Top Lender Matches</h3>
         """
-        
+
         for lender_match in lender_matches:
             lender = lender_match.lender
             class_name = "recommended" if lender_match.recommended else ""
-            
+
             html += f"""
             <div class="lender-item {class_name}">
                 <h4>{lender.name} {'🌟' if lender_match.recommended else ''}</h4>
@@ -599,7 +666,7 @@ This analysis was generated by the Enhanced Brookhaven Bungalow Court system.
                 </div>
             </div>
             """
-        
+
         html += """
             <hr>
             <p style="color: #666; font-size: 12px;">
@@ -608,10 +675,12 @@ This analysis was generated by the Enhanced Brookhaven Bungalow Court system.
         </body>
         </html>
         """
-        
+
         return html
-    
-    async def _generate_lender_match_text(self, analysis: BungalowCourtWithDetails, lender_matches: List[LenderMatchRead]) -> str:
+
+    async def _generate_lender_match_text(
+        self, analysis: BungalowCourtWithDetails, lender_matches: List[LenderMatchRead]
+    ) -> str:
         """Generate text content for lender match notification"""
         text = f"""
 LENDER MATCHES FOR YOUR BUNGALOW COURT PROJECT
@@ -620,10 +689,10 @@ Project: {analysis.unit_count} units • ${analysis.estimated_rental_income:,}/m
 
 TOP LENDER MATCHES:
         """
-        
+
         for i, lender_match in enumerate(lender_matches, 1):
             lender = lender_match.lender
-            
+
             text += f"""
 {i}. {lender.name} {'⭐ RECOMMENDED' if lender_match.recommended else ''}
    Match Score: {lender_match.match_score:.1f}/100
@@ -645,13 +714,13 @@ TOP LENDER MATCHES:
    
    Contact: {lender.contact_info.get('phone', 'N/A')} | {lender.contact_info.get('website', 'N/A')}
             """
-        
+
         text += """
 
 ---
 This lender matching was generated by the Enhanced Brookhaven Bungalow Court system.
         """
-        
+
         return text.strip()
 
 

@@ -1,6 +1,7 @@
 """
 Enhanced models for Bungalow Court analysis and lender matching functionality
 """
+
 from sqlmodel import SQLModel, Field, Relationship
 from sqlalchemy import Column, JSON
 from datetime import datetime
@@ -50,9 +51,15 @@ class BungalowCourtAnalysisBase(SQLModel):
     total_development_sqft: int
     estimated_rental_income: Optional[int] = None  # Monthly rental income
     debt_service_coverage_ratio: Optional[float] = None
-    cash_flow_projection: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
-    development_cost_breakdown: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
-    zoning_compliance: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    cash_flow_projection: Dict[str, Any] = Field(
+        default_factory=dict, sa_column=Column(JSON)
+    )
+    development_cost_breakdown: Dict[str, Any] = Field(
+        default_factory=dict, sa_column=Column(JSON)
+    )
+    zoning_compliance: Dict[str, Any] = Field(
+        default_factory=dict, sa_column=Column(JSON)
+    )
 
 
 class BungalowCourtAnalysisCreate(BungalowCourtAnalysisBase):
@@ -63,12 +70,18 @@ class BungalowCourtAnalysis(BungalowCourtAnalysisBase, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     created_at: datetime = Field(default_factory=datetime.utcnow)
     updated_at: datetime = Field(default_factory=datetime.utcnow)
-    
+
     # Relationships
     lot: Optional["Lot"] = Relationship(back_populates="bungalow_analyses")
-    va_loan_eligibility: List["VALoanEligibility"] = Relationship(back_populates="bungalow_analysis")
-    lender_matches: List["LenderMatch"] = Relationship(back_populates="bungalow_analysis")
-    application_trackers: List["ApplicationTracker"] = Relationship(back_populates="bungalow_analysis")
+    va_loan_eligibility: List["VALoanEligibility"] = Relationship(
+        back_populates="bungalow_analysis"
+    )
+    lender_matches: List["LenderMatch"] = Relationship(
+        back_populates="bungalow_analysis"
+    )
+    application_trackers: List["ApplicationTracker"] = Relationship(
+        back_populates="bungalow_analysis"
+    )
 
 
 # VA Loan Eligibility with multi-unit support
@@ -78,14 +91,18 @@ class VALoanEligibilityBase(SQLModel):
     loan_amount: int
     down_payment_required: int = Field(default=0)
     occupancy_requirement: str = "primary_residence"
-    rental_income_offset: Optional[int] = None  # Monthly rental income from additional units
+    rental_income_offset: Optional[int] = (
+        None  # Monthly rental income from additional units
+    )
     debt_to_income_ratio: float
     loan_to_value_ratio: float
     property_tax_annual: Optional[int] = None
     insurance_annual: Optional[int] = None
     hoa_monthly: Optional[int] = None
     eligible: bool = Field(default=False)
-    eligibility_factors: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    eligibility_factors: Dict[str, Any] = Field(
+        default_factory=dict, sa_column=Column(JSON)
+    )
     restrictions: List[str] = Field(default_factory=list, sa_column=Column(JSON))
 
 
@@ -96,9 +113,11 @@ class VALoanEligibilityCreate(VALoanEligibilityBase):
 class VALoanEligibility(VALoanEligibilityBase, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     calculated_at: datetime = Field(default_factory=datetime.utcnow)
-    
+
     # Relationships
-    bungalow_analysis: Optional[BungalowCourtAnalysis] = Relationship(back_populates="va_loan_eligibility")
+    bungalow_analysis: Optional[BungalowCourtAnalysis] = Relationship(
+        back_populates="va_loan_eligibility"
+    )
 
 
 # Lender database and matching system
@@ -148,10 +167,12 @@ class Lender(LenderBase, table=True):
     created_at: datetime = Field(default_factory=datetime.utcnow)
     updated_at: datetime = Field(default_factory=datetime.utcnow)
     last_verified: Optional[datetime] = None
-    
+
     # Relationships
     lender_matches: List["LenderMatch"] = Relationship(back_populates="lender")
-    application_trackers: List["ApplicationTracker"] = Relationship(back_populates="lender")
+    application_trackers: List["ApplicationTracker"] = Relationship(
+        back_populates="lender"
+    )
 
 
 # Lender matching results
@@ -160,7 +181,9 @@ class LenderMatchBase(SQLModel):
     lender_id: int = Field(foreign_key="lender.id")
     match_score: float = Field(ge=0, le=100)
     match_reasons: List[str] = Field(default_factory=list, sa_column=Column(JSON))
-    disqualifying_factors: List[str] = Field(default_factory=list, sa_column=Column(JSON))
+    disqualifying_factors: List[str] = Field(
+        default_factory=list, sa_column=Column(JSON)
+    )
     estimated_rate: Optional[float] = None
     estimated_points: Optional[float] = None
     estimated_closing_costs: Optional[int] = None
@@ -175,9 +198,11 @@ class LenderMatchCreate(LenderMatchBase):
 class LenderMatch(LenderMatchBase, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     created_at: datetime = Field(default_factory=datetime.utcnow)
-    
+
     # Relationships
-    bungalow_analysis: Optional[BungalowCourtAnalysis] = Relationship(back_populates="lender_matches")
+    bungalow_analysis: Optional[BungalowCourtAnalysis] = Relationship(
+        back_populates="lender_matches"
+    )
     lender: Optional[Lender] = Relationship(back_populates="lender_matches")
 
 
@@ -194,7 +219,9 @@ class ApplicationTrackerBase(SQLModel):
     required_documents: List[str] = Field(default_factory=list, sa_column=Column(JSON))
     submitted_documents: List[str] = Field(default_factory=list, sa_column=Column(JSON))
     conditions: List[str] = Field(default_factory=list, sa_column=Column(JSON))
-    timeline_milestones: Dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    timeline_milestones: Dict[str, Any] = Field(
+        default_factory=dict, sa_column=Column(JSON)
+    )
     notes: Optional[str] = None
 
 
@@ -217,9 +244,11 @@ class ApplicationTracker(ApplicationTrackerBase, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     created_at: datetime = Field(default_factory=datetime.utcnow)
     updated_at: datetime = Field(default_factory=datetime.utcnow)
-    
+
     # Relationships
-    bungalow_analysis: Optional[BungalowCourtAnalysis] = Relationship(back_populates="application_trackers")
+    bungalow_analysis: Optional[BungalowCourtAnalysis] = Relationship(
+        back_populates="application_trackers"
+    )
     lender: Optional[Lender] = Relationship(back_populates="application_trackers")
 
 
@@ -227,6 +256,7 @@ class ApplicationTracker(ApplicationTrackerBase, table=True):
 # This will be added to the main models/__init__.py to extend the Lot model
 class LotEnhanced(SQLModel):
     """Extension to add bungalow court relationships to existing Lot model"""
+
     bungalow_analyses: List[BungalowCourtAnalysis] = Relationship(back_populates="lot")
 
 
@@ -265,6 +295,7 @@ class ApplicationTrackerRead(ApplicationTrackerBase):
 
 class LenderSearchFilters(SQLModel):
     """Filters for lender search API"""
+
     lender_type: Optional[LenderType] = None
     va_approved: Optional[bool] = None
     specializes_multi_unit: Optional[bool] = None
@@ -279,6 +310,7 @@ class LenderSearchFilters(SQLModel):
 
 class FinancialAnalysisRequest(SQLModel):
     """Request for financial analysis of a bungalow court development"""
+
     lot_id: int
     development_type: DevelopmentType
     unit_count: int = Field(ge=1, le=10)
@@ -296,6 +328,7 @@ class FinancialAnalysisRequest(SQLModel):
 
 class FinancialAnalysisResponse(SQLModel):
     """Response with comprehensive financial analysis"""
+
     total_development_cost: int
     cost_breakdown: Dict[str, int]
     monthly_gross_rental_income: int
@@ -314,6 +347,7 @@ class FinancialAnalysisResponse(SQLModel):
 
 class ZoningComplianceRequest(SQLModel):
     """Request for zoning compliance analysis"""
+
     lot_id: int
     development_type: DevelopmentType
     unit_count: int
@@ -325,6 +359,7 @@ class ZoningComplianceRequest(SQLModel):
 
 class ZoningComplianceResponse(SQLModel):
     """Response with zoning compliance analysis"""
+
     compliant: bool
     compliance_details: Dict[str, Any]
     required_variances: List[str]

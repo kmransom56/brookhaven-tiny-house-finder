@@ -210,6 +210,8 @@ The system runs several background jobs:
 - Only scrapes publicly available data
 - No personal information collection
 
+**Consumer portal cookies (Realtor, Zillow, etc.):** run `./scripts/camofox-login-helper.py realtor` once per portal — see [docs/COOKIE_EXPORT.md](docs/COOKIE_EXPORT.md).
+
 ### Data Privacy
 - No storage of personal contact information
 - Only public property listing data

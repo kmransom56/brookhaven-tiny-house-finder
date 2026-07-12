@@ -2,6 +2,7 @@
 Project tracker, enhanced financial analysis with grants/subsidies,
 and letter template generator for Brookhaven Bungalow Court development.
 """
+
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from datetime import datetime
@@ -546,6 +547,7 @@ PROJECT_PHASES = [
 
 # --- FINANCIAL ANALYSIS WITH GRANTS ---
 
+
 def build_financial_analysis(
     land_cost=140000,
     construction_per_unit=75000,
@@ -590,7 +592,11 @@ def build_financial_analysis(
     monthly_rate = (interest_rate / 100) / 12
     num_payments = loan_term * 12
     if monthly_rate > 0:
-        monthly_payment = loan_amount * (monthly_rate * (1 + monthly_rate) ** num_payments) / ((1 + monthly_rate) ** num_payments - 1)
+        monthly_payment = (
+            loan_amount
+            * (monthly_rate * (1 + monthly_rate) ** num_payments)
+            / ((1 + monthly_rate) ** num_payments - 1)
+        )
     else:
         monthly_payment = loan_amount / num_payments
 
@@ -600,7 +606,9 @@ def build_financial_analysis(
     insurance = 2000 / 12
     maintenance = net_investment * 0.015 / 12
     utility_cost = 50  # near-zero with off-grid
-    total_expenses = monthly_payment + property_tax + insurance + maintenance + utility_cost
+    total_expenses = (
+        monthly_payment + property_tax + insurance + maintenance + utility_cost
+    )
 
     # HUD-VASH income (guaranteed, near-zero vacancy)
     gross_rent = rent_per_unit * rental_units
@@ -620,15 +628,17 @@ def build_financial_analysis(
         annual_interest = remaining * (interest_rate / 100)
         annual_principal = (monthly_payment * 12) - annual_interest
         remaining -= annual_principal
-        prop_value = gross_investment * (1.03 ** year)
+        prop_value = gross_investment * (1.03**year)
         equity = prop_value - remaining
-        five_year.append({
-            "year": year,
-            "equity": round(equity),
-            "cumulative_cash_flow": round(cumulative_cf),
-            "property_value": round(prop_value),
-            "loan_balance": round(remaining),
-        })
+        five_year.append(
+            {
+                "year": year,
+                "equity": round(equity),
+                "cumulative_cash_flow": round(cumulative_cf),
+                "property_value": round(prop_value),
+                "loan_balance": round(remaining),
+            }
+        )
 
     # Annual figures for lender presentation
     annual_mortgage = round(monthly_payment * 12, 2)
@@ -640,7 +650,9 @@ def build_financial_analysis(
     annual_gross_rent = round(gross_rent * 12, 2)
     annual_vacancy_loss = round(gross_rent * vacancy_rate * 12, 2)
     annual_net_rent = round(net_rent * 12, 2)
-    annual_noi = round((net_rent - (property_tax + insurance + maintenance + utility_cost)) * 12, 2)
+    annual_noi = round(
+        (net_rent - (property_tax + insurance + maintenance + utility_cost)) * 12, 2
+    )
 
     result = {
         "project_summary": {
@@ -657,8 +669,16 @@ def build_financial_analysis(
         "investment_breakdown": {
             "land_acquisition": land_cost,
             "construction": {
-                "prefab_tiny_homes": {"per_unit": construction_per_unit, "units": units, "total": construction_per_unit * units},
-                "smart_home_packages": {"per_unit": smart_home_per_unit, "units": units, "total": smart_home_per_unit * units},
+                "prefab_tiny_homes": {
+                    "per_unit": construction_per_unit,
+                    "units": units,
+                    "total": construction_per_unit * units,
+                },
+                "smart_home_packages": {
+                    "per_unit": smart_home_per_unit,
+                    "units": units,
+                    "total": smart_home_per_unit * units,
+                },
                 "construction_subtotal": construction_total,
             },
             "power_center": {
@@ -675,8 +695,16 @@ def build_financial_analysis(
             },
             "gross_project_cost": round(gross_investment),
             "grants_and_rebates_applied": {
-                "federal_homes_rebate": {"per_unit": 8000, "units": min(units, 4), "total": -homes_rebate},
-                "federal_hear_rebate": {"per_unit": 14000, "units": min(units, 4), "total": -hear_rebate},
+                "federal_homes_rebate": {
+                    "per_unit": 8000,
+                    "units": min(units, 4),
+                    "total": -homes_rebate,
+                },
+                "federal_hear_rebate": {
+                    "per_unit": 14000,
+                    "units": min(units, 4),
+                    "total": -hear_rebate,
+                },
                 "total_rebates": -total_grants,
             },
             "net_project_cost_after_rebates": round(net_investment),
@@ -755,7 +783,9 @@ def build_financial_analysis(
                 "note": "No cash invested — VA loan covers 100% of project cost",
             },
             "break_even_occupancy": {
-                "rate_pct": round((total_expenses / (rent_per_unit * rental_units)) * 100, 1),
+                "rate_pct": round(
+                    (total_expenses / (rent_per_unit * rental_units)) * 100, 1
+                ),
                 "note": "Minimum occupancy needed to cover all expenses",
             },
         },
@@ -826,12 +856,20 @@ async def get_financial_analysis(
 ):
     """Generic financial analysis with customizable parameters"""
     return build_financial_analysis(
-        land_cost=land_cost, construction_per_unit=construction_per_unit,
-        smart_home_per_unit=smart_home_per_unit, solar_system=solar_system,
-        battery_storage=battery_storage, wind_turbine=wind_turbine,
-        power_install=power_install, site_prep=site_prep, permits=permits,
-        units=units, rental_units=rental_units, rent_per_unit=rent_per_unit,
-        interest_rate=interest_rate, loan_term=loan_term,
+        land_cost=land_cost,
+        construction_per_unit=construction_per_unit,
+        smart_home_per_unit=smart_home_per_unit,
+        solar_system=solar_system,
+        battery_storage=battery_storage,
+        wind_turbine=wind_turbine,
+        power_install=power_install,
+        site_prep=site_prep,
+        permits=permits,
+        units=units,
+        rental_units=rental_units,
+        rent_per_unit=rent_per_unit,
+        interest_rate=interest_rate,
+        loan_term=loan_term,
     )
 
 
@@ -860,9 +898,13 @@ async def get_lot_financial_analysis(
         lot = result.scalars().first()
 
         if not lot:
-            return JSONResponse(status_code=404, content={"error": f"Lot {lot_id} not found"})
+            return JSONResponse(
+                status_code=404, content={"error": f"Lot {lot_id} not found"}
+            )
 
-        latest_score = max(lot.scores, key=lambda s: s.created_at) if lot.scores else None
+        latest_score = (
+            max(lot.scores, key=lambda s: s.created_at) if lot.scores else None
+        )
         zoning = lot.zoning_data[0] if lot.zoning_data else None
 
         return build_financial_analysis(
@@ -905,7 +947,11 @@ async def get_all_lot_financial_analyses(
         lot_ids = [row[0] for row in lot_ids_result.all()]
 
         if not lot_ids:
-            return {"total_lots": 0, "analyses": [], "note": f"No lots with score >= {min_score}"}
+            return {
+                "total_lots": 0,
+                "analyses": [],
+                "note": f"No lots with score >= {min_score}",
+            }
 
         query = (
             select(Lot)
@@ -917,7 +963,9 @@ async def get_all_lot_financial_analyses(
 
         analyses = []
         for lot in lots:
-            latest_score = max(lot.scores, key=lambda s: s.created_at) if lot.scores else None
+            latest_score = (
+                max(lot.scores, key=lambda s: s.created_at) if lot.scores else None
+            )
             zoning = lot.zoning_data[0] if lot.zoning_data else None
 
             analysis = build_financial_analysis(
@@ -944,6 +992,7 @@ async def get_all_lot_financial_analyses(
 
 # --- PROJECT TRACKER ---
 
+
 @router.post("/cleanup")
 async def cleanup_bad_lots():
     """Remove lots with unknown addresses or unknown/missing zoning"""
@@ -952,23 +1001,31 @@ async def cleanup_bad_lots():
 
     async with get_async_session() as session:
         # Find lot IDs to delete
-        bad_lots = await session.execute(sql_text(
-            "SELECT DISTINCT l.id, l.address, "
-            "COALESCE(z.zoning_district, 'NO ZONING') as zone "
-            "FROM lot l LEFT JOIN zoningdata z ON l.id = z.lot_id "
-            "WHERE l.address LIKE '%Unknown%' "
-            "OR z.zoning_district = 'UNKNOWN' "
-            "OR z.lot_id IS NULL"
-        ))
+        bad_lots = await session.execute(
+            sql_text(
+                "SELECT DISTINCT l.id, l.address, "
+                "COALESCE(z.zoning_district, 'NO ZONING') as zone "
+                "FROM lot l LEFT JOIN zoningdata z ON l.id = z.lot_id "
+                "WHERE l.address LIKE '%Unknown%' "
+                "OR z.zoning_district = 'UNKNOWN' "
+                "OR z.lot_id IS NULL"
+            )
+        )
         rows = bad_lots.all()
         removed = []
 
         for row in rows:
             lot_id, address, zone = row[0], row[1], row[2]
             removed.append({"id": lot_id, "address": address, "zone": zone})
-            await session.execute(sql_text("DELETE FROM lotscore WHERE lot_id = :id"), {"id": lot_id})
-            await session.execute(sql_text("DELETE FROM zoningdata WHERE lot_id = :id"), {"id": lot_id})
-            await session.execute(sql_text("DELETE FROM lot WHERE id = :id"), {"id": lot_id})
+            await session.execute(
+                sql_text("DELETE FROM lotscore WHERE lot_id = :id"), {"id": lot_id}
+            )
+            await session.execute(
+                sql_text("DELETE FROM zoningdata WHERE lot_id = :id"), {"id": lot_id}
+            )
+            await session.execute(
+                sql_text("DELETE FROM lot WHERE id = :id"), {"id": lot_id}
+            )
 
         await session.commit()
 
@@ -1002,6 +1059,7 @@ async def update_step_status(step_order: int, status: str = "completed"):
 
 
 # --- LETTER GENERATOR ---
+
 
 @router.get("/letter/{letter_type}")
 async def generate_letter(
@@ -1238,11 +1296,16 @@ Brookhaven Veteran Bungalow Court Project
         "subject": letter["subject"],
         "body": letter["body"],
         "instructions": f"Replace bracketed placeholders (e.g., [Company Name]) before sending.",
-        "companies": [
-            c for c in CONSTRUCTION_COMPANIES
-            if (letter_type == "contractor" and c["type"] == "tiny_home_builder")
-            or (letter_type == "solar" and c["type"] == "solar_installer")
-        ] if letter_type in ("contractor", "solar") else [],
+        "companies": (
+            [
+                c
+                for c in CONSTRUCTION_COMPANIES
+                if (letter_type == "contractor" and c["type"] == "tiny_home_builder")
+                or (letter_type == "solar" and c["type"] == "solar_installer")
+            ]
+            if letter_type in ("contractor", "solar")
+            else []
+        ),
     }
 
 
@@ -1251,13 +1314,41 @@ async def list_letter_types():
     """List all available letter templates"""
     return {
         "available_letters": [
-            {"type": "contractor", "description": "RFP to tiny home builders", "send_to": "Tiny home construction companies"},
-            {"type": "solar", "description": "RFP to solar/energy installers", "send_to": "Solar and off-grid energy companies"},
-            {"type": "housing_authority", "description": "HUD-VASH landlord pre-registration", "send_to": "DeKalb County Housing Authority"},
-            {"type": "va_lender", "description": "VA construction loan inquiry with EEM", "send_to": "VA-approved lenders"},
-            {"type": "realtor", "description": "Land search engagement with exact criteria", "send_to": "Realtors with land/development experience"},
-            {"type": "design_build", "description": "End-to-end turnkey project delivery", "send_to": "Design-build firms and general contractors"},
-            {"type": "capital", "description": "Capital advisory for veteran developer", "send_to": "Veteran-focused capital advisors"},
+            {
+                "type": "contractor",
+                "description": "RFP to tiny home builders",
+                "send_to": "Tiny home construction companies",
+            },
+            {
+                "type": "solar",
+                "description": "RFP to solar/energy installers",
+                "send_to": "Solar and off-grid energy companies",
+            },
+            {
+                "type": "housing_authority",
+                "description": "HUD-VASH landlord pre-registration",
+                "send_to": "DeKalb County Housing Authority",
+            },
+            {
+                "type": "va_lender",
+                "description": "VA construction loan inquiry with EEM",
+                "send_to": "VA-approved lenders",
+            },
+            {
+                "type": "realtor",
+                "description": "Land search engagement with exact criteria",
+                "send_to": "Realtors with land/development experience",
+            },
+            {
+                "type": "design_build",
+                "description": "End-to-end turnkey project delivery",
+                "send_to": "Design-build firms and general contractors",
+            },
+            {
+                "type": "capital",
+                "description": "Capital advisory for veteran developer",
+                "send_to": "Veteran-focused capital advisors",
+            },
         ],
         "companies": CONSTRUCTION_COMPANIES,
     }
@@ -1302,7 +1393,9 @@ async def generate_project_package(
             result = await session.execute(query)
             lot = result.scalars().first()
             if lot:
-                latest_score = max(lot.scores, key=lambda s: s.created_at) if lot.scores else None
+                latest_score = (
+                    max(lot.scores, key=lambda s: s.created_at) if lot.scores else None
+                )
                 zoning = lot.zoning_data[0] if lot.zoning_data else None
                 lot_info = {
                     "address": lot.address,
@@ -1754,28 +1847,52 @@ Prepared by the Brookhaven Veteran Bungalow Court Lot Finder System
     # Determine which companies this package should go to
     target_companies = []
     if company_type == "contractor":
-        target_companies = [c for c in CONSTRUCTION_COMPANIES if c["type"] == "tiny_home_builder"]
+        target_companies = [
+            c for c in CONSTRUCTION_COMPANIES if c["type"] == "tiny_home_builder"
+        ]
     elif company_type == "solar":
-        target_companies = [c for c in CONSTRUCTION_COMPANIES if c["type"] == "solar_installer"]
+        target_companies = [
+            c for c in CONSTRUCTION_COMPANIES if c["type"] == "solar_installer"
+        ]
     elif company_type == "housing_authority":
-        target_companies = [{
-            "name": "DeKalb County Housing Authority",
-            "location": "Decatur, GA",
-            "specialty": "HUD-VASH voucher administration",
-            "website": "https://www.dekalbhousing.org",
-        }]
+        target_companies = [
+            {
+                "name": "DeKalb County Housing Authority",
+                "location": "Decatur, GA",
+                "specialty": "HUD-VASH voucher administration",
+                "website": "https://www.dekalbhousing.org",
+            }
+        ]
     elif company_type == "va_lender":
         target_companies = [
-            {"name": "Navy Federal Credit Union", "website": "https://www.navyfederal.org", "specialty": "VA loans, multi-unit"},
-            {"name": "Veterans United Home Loans", "website": "https://www.veteransunited.com", "specialty": "VA loan specialist"},
-            {"name": "PennyMac Loan Services", "website": "https://www.pennymac.com", "specialty": "VA construction loans"},
+            {
+                "name": "Navy Federal Credit Union",
+                "website": "https://www.navyfederal.org",
+                "specialty": "VA loans, multi-unit",
+            },
+            {
+                "name": "Veterans United Home Loans",
+                "website": "https://www.veteransunited.com",
+                "specialty": "VA loan specialist",
+            },
+            {
+                "name": "PennyMac Loan Services",
+                "website": "https://www.pennymac.com",
+                "specialty": "VA construction loans",
+            },
         ]
     elif company_type == "realtor":
         target_companies = [c for c in CONSTRUCTION_COMPANIES if c["type"] == "realtor"]
     elif company_type == "design_build":
-        target_companies = [c for c in CONSTRUCTION_COMPANIES if c["type"] in ("design_build", "general_contractor")]
+        target_companies = [
+            c
+            for c in CONSTRUCTION_COMPANIES
+            if c["type"] in ("design_build", "general_contractor")
+        ]
     elif company_type == "capital":
-        target_companies = [c for c in CONSTRUCTION_COMPANIES if c["type"] == "capital_advisor"]
+        target_companies = [
+            c for c in CONSTRUCTION_COMPANIES if c["type"] == "capital_advisor"
+        ]
 
     return {
         "package_type": company_type,
