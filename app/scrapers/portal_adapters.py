@@ -1,5 +1,5 @@
 """
-Portal-specific listing adapters for LoopNet, Crexi, and DeKalb distressed feeds.
+DeKalb distressed listing adapters (tax sale schedule and county-owned surplus).
 """
 
 from __future__ import annotations
@@ -9,15 +9,13 @@ import logging
 import re
 import urllib.request
 from typing import AsyncGenerator, Dict, List, Optional
-from urllib.parse import urljoin
 
 import httpx
 from bs4 import BeautifulSoup
 
 from app.core.config import settings
-from app.scrapers.camofox_fetch import should_use_camofox_for_platform
 from app.scrapers.distressed_data import DistressedDataCache
-from app.scrapers.listing_adapter import BaseListingAdapter, SearchPageListingAdapter
+from app.scrapers.listing_adapter import BaseListingAdapter
 from app.scrapers.normalized_record import NormalizedListingRecord, SourceType
 from app.scrapers.platform_registry import ListingPlatformConfig
 
@@ -147,175 +145,6 @@ def fetch_tax_sale_html_sync(listing_url: str) -> Optional[str]:
     except Exception as exc:
         logger.warning("Tax sale HTML fetch error: %s", exc)
         return None
-
-
-class BotProtectedSearchAdapter(SearchPageListingAdapter):
-    """Search-page adapter with explicit bot-wall detection."""
-
-    block_markers: tuple[str, ...] = ()
-    blocked_status_codes: tuple[int, ...] = (403, 429, 503)
-
-    async def _make_request(self, url: str) -> Optional[httpx.Response]:
-        """Fetch with Camofox for consumer portals, then httpx fallback."""
-        if not self.circuit_breaker.can_proceed():
-            return None
-        if not await self.check_robots_txt(url):
-            logger.warning("Robots.txt disallows scraping: %s", url)
-            return None
-
-        await self.rate_limiter.wait()
-
-        platform_key = getattr(self, "platform_key", None)
-        if should_use_camofox_for_platform(platform_key):
-            try:
-                camofox_response = await self._fetch_via_camofox(url)
-                if camofox_response is not None:
-                    return camofox_response
-            except Exception as exc:
-                logger.warning(
-                    "Camofox fetch failed for %s, falling back to httpx: %s",
-                    url,
-                    exc,
-                )
-
-        try:
-            async with self.get_session() as session:
-                response = await session.get(url)
-                if response.status_code in self.blocked_status_codes:
-                    return response
-                response.raise_for_status()
-                self.circuit_breaker.record_success()
-                return response
-        except httpx.HTTPStatusError as exc:
-            if exc.response.status_code in self.blocked_status_codes:
-                return exc.response
-            logger.error("HTTP error %s for %s", exc.response.status_code, url)
-            self.circuit_breaker.record_failure()
-            return None
-        except httpx.RequestError as exc:
-            logger.error("Request error for %s: %s", url, exc)
-            self.circuit_breaker.record_failure()
-            return None
-        except Exception as exc:
-            logger.error("Unexpected error for %s: %s", url, exc)
-            self.circuit_breaker.record_failure()
-            return None
-
-    def _response_blocked(self, response: httpx.Response) -> bool:
-        if response.status_code in self.blocked_status_codes:
-            return True
-        lowered = response.text.lower()
-        return any(marker in lowered for marker in self.block_markers)
-
-    async def scrape_normalized(
-        self, search_params: Dict
-    ) -> AsyncGenerator[NormalizedListingRecord, None]:
-        if not settings.enable_web_scraping:
-            logger.info("Web scraping disabled for %s", self.platform_key)
-            return
-
-        max_pages = min(search_params.get("max_pages", 3), 10)
-        try:
-            for page in range(1, max_pages + 1):
-                search_url = self._build_page_url(page)
-                logger.info(
-                    "Scraping %s page %s: %s", self.platform_key, page, search_url
-                )
-                try:
-                    response = await self._make_request(search_url)
-                    if not response:
-                        logger.warning(
-                            "%s unavailable for %s; graceful degradation",
-                            self.platform_key,
-                            search_url,
-                        )
-                        return
-                    if self._response_blocked(response):
-                        logger.warning(
-                            "%s bot protection blocked %s (HTTP %s); "
-                            "no API key configured — skipping",
-                            self.platform_key,
-                            search_url,
-                            response.status_code,
-                        )
-                        return
-
-                    records = self._parse_search_page(response.text, search_url)
-                    if not records:
-                        logger.info(
-                            "%s returned no parseable listings on page %s",
-                            self.platform_key,
-                            page,
-                        )
-                        if page == 1:
-                            return
-                        break
-
-                    for record in records:
-                        yield record
-                except Exception as exc:
-                    logger.warning(
-                        "%s scrape failed on page %s: %s; graceful degradation",
-                        self.platform_key,
-                        page,
-                        exc,
-                    )
-                    return
-        finally:
-            await self.cleanup()
-
-
-class LoopNetListingAdapter(BotProtectedSearchAdapter):
-    """LoopNet commercial land search with Akamai bot-wall handling."""
-
-    block_markers = ("access denied", "edgesuite.net", "please verify you are a human")
-
-    def _find_listing_cards(self, soup: BeautifulSoup) -> List:
-        selectors = [
-            ("article", {"data-id": True}),
-            ("div", {"class_": re.compile(r"placard|property-card|listing", re.I)}),
-            ("a", {"href": re.compile(r"/property/|/Listing/", re.I)}),
-        ]
-        for tag, kwargs in selectors:
-            found = soup.find_all(tag, **kwargs)
-            if len(found) >= 1:
-                return found
-        return super()._find_listing_cards(soup)
-
-    def _parse_card(self, card, fallback_url: str) -> Optional[NormalizedListingRecord]:
-        record = super()._parse_card(card, fallback_url)
-        if not record:
-            return None
-        record.property_type = "land"
-        if record.listing_url and "loopnet.com" not in record.listing_url:
-            record.listing_url = urljoin(self.config.base_url, record.listing_url)
-        return record
-
-
-class CrexiListingAdapter(BotProtectedSearchAdapter):
-    """Crexi Georgia land search — public HTML only; login/API required for full data."""
-
-    block_markers = (
-        "just a moment",
-        "cloudflare",
-        "enable javascript and cookies",
-        "cf-chl",
-    )
-
-    def _find_listing_cards(self, soup: BeautifulSoup) -> List:
-        selectors = [
-            (
-                "div",
-                {"class_": re.compile(r"property-card|listing-card|cui-card", re.I)},
-            ),
-            ("a", {"href": re.compile(r"/properties/\d+", re.I)}),
-            ("article", {"data-cy": re.compile(r"property", re.I)}),
-        ]
-        for tag, kwargs in selectors:
-            found = soup.find_all(tag, **kwargs)
-            if len(found) >= 1:
-                return found
-        return super()._find_listing_cards(soup)
 
 
 class DeKalbTaxSaleAdapter(BaseListingAdapter):

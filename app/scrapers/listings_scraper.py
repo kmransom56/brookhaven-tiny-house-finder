@@ -9,26 +9,16 @@ from typing import List, Dict, Optional, AsyncGenerator
 from dataclasses import dataclass
 from datetime import datetime
 import httpx
-from bs4 import BeautifulSoup
-import json
 import re
-from urllib.parse import urljoin, urlparse
+from urllib.parse import urlparse
 from app.core.config import settings
-from app.scrapers.camofox_fetch import (
-    CONSUMER_PORTAL_KEYS,
-    CamofoxFetchClient,
-    create_camofox_client,
-    should_use_camofox_for_platform,
-)
 import time
-from urllib.robotparser import RobotFileParser
 from tenacity import (
     retry,
     stop_after_attempt,
     wait_exponential,
     retry_if_exception_type,
 )
-import aiofiles
 from contextlib import asynccontextmanager
 
 from app.scrapers.normalized_record import NormalizedListingRecord
@@ -171,13 +161,9 @@ class BaseScraper:
         self.platform_name = platform_name
         self.base_url = base_url
         self.platform_key = platform_key
-        if platform_key and platform_key in CONSUMER_PORTAL_KEYS:
-            delay = settings.consumer_portal_request_delay
-            burst = settings.consumer_portal_burst_limit
-        else:
-            delay = settings.request_delay
-            burst = 3
-        self.rate_limiter = AsyncRateLimiter(delay=delay, burst_limit=burst)
+        self.rate_limiter = AsyncRateLimiter(
+            delay=settings.request_delay, burst_limit=3
+        )
         self.circuit_breaker = ScrapingCircuitBreaker()
 
         self.headers = {
@@ -195,7 +181,6 @@ class BaseScraper:
 
         self.session: Optional[httpx.AsyncClient] = None
         self.robots_cache = {}
-        self._camofox_client: Optional[CamofoxFetchClient] = None
 
     @asynccontextmanager
     async def get_session(self):
@@ -219,30 +204,6 @@ class BaseScraper:
         if self.session:
             await self.session.aclose()
             self.session = None
-
-    def _camofox_platform_key(self) -> Optional[str]:
-        return getattr(self, "platform_key", None)
-
-    def _get_camofox_client(self) -> CamofoxFetchClient:
-        if self._camofox_client is None:
-            self._camofox_client = create_camofox_client(self._camofox_platform_key())
-        return self._camofox_client
-
-    async def _fetch_via_camofox(self, url: str) -> Optional[httpx.Response]:
-        """Fetch page HTML through Camofox browser automation."""
-        client = self._get_camofox_client()
-        if not await client.is_available():
-            logger.warning("Camofox unavailable at %s", settings.camofox_url)
-            return None
-        page = await client.fetch_html(url)
-        if not page or not page.text:
-            return None
-        logger.info("Camofox fetched %s (%s chars)", url, len(page.text))
-        return httpx.Response(
-            status_code=page.status_code,
-            text=page.text,
-            request=httpx.Request("GET", page.url or url),
-        )
 
     async def check_robots_txt(self, url: str) -> bool:
         """
@@ -338,19 +299,6 @@ class BaseScraper:
             # Rate limiting
             await self.rate_limiter.wait()
 
-            if should_use_camofox_for_platform(self._camofox_platform_key()):
-                try:
-                    camofox_response = await self._fetch_via_camofox(url)
-                    if camofox_response is not None:
-                        self.circuit_breaker.record_success()
-                        return camofox_response
-                except Exception as exc:
-                    logger.warning(
-                        "Camofox fetch failed for %s, falling back to httpx: %s",
-                        url,
-                        exc,
-                    )
-
             async with self.get_session() as session:
                 response = await session.get(url)
                 response.raise_for_status()
@@ -387,315 +335,7 @@ class BaseScraper:
 
     async def cleanup(self):
         """Cleanup resources"""
-        if self._camofox_client is not None:
-            await self._camofox_client.close()
-            self._camofox_client = None
         await self.close_session()
-
-
-class RealtorScraper(BaseScraper):
-    """Improved Realtor.com scraper with better error handling"""
-
-    def __init__(self):
-        super().__init__(
-            "realtor.com", "https://www.realtor.com", platform_key="realtor"
-        )
-        self.search_base = "https://www.realtor.com/realestateandhomes-search"
-
-    async def scrape_listings(
-        self, search_params: Dict
-    ) -> AsyncGenerator[ListingData, None]:
-        """Scrape Brookhaven land listings from Realtor.com with improved error handling"""
-        if not settings.enable_web_scraping:
-            logger.info("Web scraping disabled")
-            return
-
-        location = search_params.get("location", "Brookhaven_GA")
-        property_type = "type-land"
-        max_pages = min(search_params.get("max_pages", 5), 10)  # Safety limit
-
-        page = 1
-        consecutive_empty_pages = 0
-
-        try:
-            while page <= max_pages and consecutive_empty_pages < 2:
-                search_url = f"{self.search_base}/{location}/{property_type}/pg-{page}"
-
-                logger.info(f"Scraping {self.platform_name} page {page}: {search_url}")
-
-                try:
-                    response = await self._make_request(search_url)
-                    if not response:
-                        consecutive_empty_pages += 1
-                        page += 1
-                        continue
-
-                    listings = await self._parse_realtor_page(response.text, search_url)
-
-                    if not listings:
-                        logger.info(f"No more listings found on page {page}")
-                        consecutive_empty_pages += 1
-                    else:
-                        consecutive_empty_pages = 0
-
-                        for listing in listings:
-                            yield listing
-                            # Small delay between yielding listings
-                            await asyncio.sleep(0.1)
-
-                    page += 1
-
-                except CircuitBreakerError:
-                    logger.warning("Circuit breaker open, stopping scraping")
-                    break
-                except Exception as e:
-                    logger.error(f"Error scraping page {page}: {e}")
-                    consecutive_empty_pages += 1
-                    page += 1
-                    continue
-
-        finally:
-            await self.cleanup()
-
-    async def _parse_realtor_page(
-        self, html: str, source_url: str
-    ) -> List[ListingData]:
-        """Parse Realtor.com search results page with enhanced extraction"""
-        listings = []
-
-        try:
-            soup = BeautifulSoup(html, "html.parser")
-
-            # Try multiple selectors for property cards
-            selectors = [
-                {"attrs": {"data-testid": lambda x: x and "property-card" in x}},
-                {"class_": re.compile(r"PropertyCard", re.I)},
-                {"class_": re.compile(r"listing", re.I)},
-                "article",
-            ]
-
-            cards = []
-            for selector in selectors:
-                if isinstance(selector, str):
-                    cards = soup.find_all(selector)
-                else:
-                    cards = soup.find_all("div", selector)
-
-                if cards:
-                    break
-
-            logger.info(f"Found {len(cards)} potential listing cards")
-
-            # Parse individual cards with better error handling
-            for i, card in enumerate(cards[:50]):  # Limit processing for safety
-                try:
-                    listing = await self._parse_realtor_card(card, source_url)
-                    if listing:
-                        listings.append(listing)
-                except Exception as e:
-                    logger.error(f"Error parsing card {i}: {e}")
-                    continue
-
-            # Try to extract from JSON-LD data
-            try:
-                json_listings = await self._extract_realtor_json(soup)
-                listings.extend(json_listings)
-            except Exception as e:
-                logger.error(f"Error extracting JSON data: {e}")
-
-        except Exception as e:
-            logger.error(f"Error parsing Realtor.com page: {e}")
-
-        return listings
-
-    async def _parse_realtor_card(self, card, source_url: str) -> Optional[ListingData]:
-        """Parse individual property card with enhanced field extraction"""
-        try:
-            # Extract address with multiple fallbacks
-            address = None
-            address_selectors = [
-                {"data-label": "pc-address"},
-                {"class_": re.compile(r"address", re.I)},
-                {"data-testid": re.compile(r"address", re.I)},
-            ]
-
-            for selector in address_selectors:
-                address_elem = card.find(["div", "span", "p"], selector)
-                if address_elem:
-                    address = address_elem.get_text(strip=True)
-                    break
-
-            if not address:
-                return None
-
-            # Extract price with multiple patterns
-            price = None
-            price_selectors = [
-                {"data-label": "pc-price"},
-                {"class_": re.compile(r"price", re.I)},
-                {"data-testid": re.compile(r"price", re.I)},
-            ]
-
-            for selector in price_selectors:
-                price_elem = card.find(["div", "span"], selector)
-                if price_elem:
-                    price_text = price_elem.get_text(strip=True)
-                    price = self._extract_price(price_text)
-                    break
-
-            # Extract acreage with text search
-            acres = None
-            card_text = card.get_text()
-            acres_match = re.search(r"(\d+\.?\d*)\s*acres?", card_text, re.I)
-            if acres_match:
-                try:
-                    acres = float(acres_match.group(1))
-                except ValueError:
-                    pass
-
-            # Extract listing URL
-            listing_url = source_url
-            link_elem = card.find("a", href=True)
-            if link_elem:
-                href = link_elem["href"]
-                if href.startswith("/"):
-                    listing_url = urljoin(self.base_url, href)
-                elif href.startswith("http"):
-                    listing_url = href
-
-            # Extract MLS ID
-            mls_id = None
-            mls_text = card.get_text()
-            mls_match = re.search(r"MLS[#\s]*:?\s*([A-Z0-9]+)", mls_text, re.I)
-            if mls_match:
-                mls_id = mls_match.group(1)
-
-            # Extract description
-            description = None
-            desc_elem = card.find(
-                ["div", "p"], class_=re.compile(r"description|summary", re.I)
-            )
-            if desc_elem:
-                description = desc_elem.get_text(strip=True)[:500]  # Limit length
-
-            if address and (price or acres):
-                return ListingData(
-                    address=address,
-                    price=price,
-                    acres=acres,
-                    source_url=listing_url,
-                    source_platform=self.platform_name,
-                    description=description,
-                    mls_id=mls_id,
-                )
-
-        except Exception as e:
-            logger.error(f"Error parsing property card: {e}")
-
-        return None
-
-    async def _extract_realtor_json(self, soup) -> List[ListingData]:
-        """Extract listings from JSON-LD structured data"""
-        listings = []
-
-        try:
-            scripts = soup.find_all("script", type="application/ld+json")
-
-            for script in scripts:
-                if not script.string:
-                    continue
-
-                try:
-                    data = json.loads(script.string)
-
-                    if isinstance(data, list):
-                        for item in data:
-                            listing = await self._parse_json_listing(item)
-                            if listing:
-                                listings.append(listing)
-                    elif isinstance(data, dict):
-                        listing = await self._parse_json_listing(data)
-                        if listing:
-                            listings.append(listing)
-
-                except json.JSONDecodeError as e:
-                    logger.debug(f"Failed to parse JSON-LD: {e}")
-                    continue
-
-        except Exception as e:
-            logger.error(f"Error extracting JSON-LD data: {e}")
-
-        return listings
-
-    async def _parse_json_listing(self, data: Dict) -> Optional[ListingData]:
-        """Parse listing from JSON-LD data"""
-        try:
-            if data.get("@type") in ["RealEstateListing", "Product"]:
-                name = data.get("name", "")
-                if not name:
-                    return None
-
-                # Extract price
-                price = None
-                offers = data.get("offers")
-                if isinstance(offers, dict):
-                    price_value = offers.get("price") or offers.get(
-                        "priceSpecification", {}
-                    ).get("price")
-                    if price_value:
-                        price = self._extract_price(str(price_value))
-                elif isinstance(offers, list) and offers:
-                    price_value = offers[0].get("price")
-                    if price_value:
-                        price = self._extract_price(str(price_value))
-
-                # Extract URL
-                url = data.get("url", "")
-                if url and not url.startswith("http"):
-                    url = urljoin(self.base_url, url)
-
-                return ListingData(
-                    address=name,
-                    price=price,
-                    acres=None,  # Not typically in JSON-LD
-                    source_url=url or self.base_url,
-                    source_platform=self.platform_name,
-                    raw_data={"json_ld": data},
-                )
-
-        except Exception as e:
-            logger.error(f"Error parsing JSON listing: {e}")
-
-        return None
-
-    def _extract_price(self, text: str) -> Optional[int]:
-        """Extract price from text with better pattern matching"""
-        if not text:
-            return None
-
-        try:
-            # Remove common currency symbols and formatting
-            clean_text = re.sub(r"[$,\s]", "", text)
-
-            # Look for price patterns
-            price_match = re.search(r"(\d+)", clean_text)
-            if price_match:
-                price = int(price_match.group(1))
-
-                # Handle abbreviated forms (K, M)
-                if "k" in text.lower():
-                    price *= 1000
-                elif "m" in text.lower():
-                    price *= 1_000_000
-
-                # Validate reasonable price range
-                if 1000 <= price <= 10_000_000:
-                    return price
-
-        except (ValueError, AttributeError):
-            pass
-
-        return None
 
 
 class ListingScrapingService:
@@ -716,7 +356,11 @@ class ListingScrapingService:
     ) -> List[NormalizedListingRecord]:
         """Scrape all platforms and return normalized records (pre-dedupe)."""
         if search_params is None:
-            search_params = {"location": "Brookhaven_GA", "max_pages": 3}
+            search_params = {
+                "location": "Brookhaven_GA",
+                "max_pages": 3,
+                "land_only": True,
+            }
 
         if not settings.enable_web_scraping:
             logger.info("Web scraping is disabled")
@@ -726,17 +370,7 @@ class ListingScrapingService:
 
         all_records: List[NormalizedListingRecord] = []
         platform_filter = resolve_platform_filter(search_params.get("platforms"))
-
-        consumer_keys = [
-            name
-            for name in platform_filter
-            if name in self.adapters and name in CONSUMER_PORTAL_KEYS
-        ]
-        other_keys = [
-            name
-            for name in platform_filter
-            if name in self.adapters and name not in CONSUMER_PORTAL_KEYS
-        ]
+        platform_keys = [name for name in platform_filter if name in self.adapters]
 
         async def _collect(platform_name: str) -> tuple[str, object]:
             adapter = self.adapters[platform_name]
@@ -748,24 +382,9 @@ class ListingScrapingService:
             except Exception as exc:
                 return platform_name, exc
 
-        results: List[tuple[str, object]] = []
-
-        if other_keys:
-            other_outcomes = await asyncio.gather(
-                *[_collect(name) for name in other_keys], return_exceptions=False
-            )
-            results.extend(other_outcomes)
-
-        if consumer_keys:
-            if settings.consumer_portal_sequential_scrape and len(consumer_keys) > 1:
-                logger.info(
-                    "Scraping consumer portals sequentially (slow, human-like): %s",
-                    ", ".join(consumer_keys),
-                )
-            for name in consumer_keys:
-                results.append(await _collect(name))
-                if settings.consumer_portal_sequential_scrape:
-                    await asyncio.sleep(settings.consumer_portal_request_delay)
+        results = await asyncio.gather(
+            *[_collect(name) for name in platform_keys], return_exceptions=False
+        )
 
         for platform_name, result in results:
             if isinstance(result, Exception):
@@ -778,7 +397,7 @@ class ListingScrapingService:
                     len(result),
                 )
 
-        scraped_count = len(other_keys) + len(consumer_keys)
+        scraped_count = len(platform_keys)
         logger.info(
             "Normalized scrape completed: %s records from %s platforms",
             len(all_records),

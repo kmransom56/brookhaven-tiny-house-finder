@@ -1,5 +1,8 @@
 """
 Platform registry for land/lot listing portals and government enrichment sources.
+
+Only sources that work reliably without Kasada/Akamai bot walls or paid proxies
+are registered as active listing platforms.
 """
 
 from dataclasses import dataclass
@@ -13,11 +16,8 @@ class PlatformKind(str, Enum):
 
 
 class ScraperImplementation(str, Enum):
-    REALTOR = "realtor"
-    ZILLOW = "zillow"
     SEARCH_PAGE = "search_page"
-    LOOPNET = "loopnet"
-    CREXI = "crexi"
+    RENTCAST = "rentcast"
     DEKALB_TAX_SALE = "dekalb_tax_sale"
     DEKALB_SURPLUS = "dekalb_surplus"
     STUB = "stub"
@@ -51,75 +51,18 @@ class EnrichmentSourceConfig:
 
 
 LISTING_PLATFORM_PRIORITY: List[str] = [
-    "zillow_brookhaven",
-    "zillow_dekalb",
-    "realtor",
-    "trulia",
-    "homes_com",
+    "dekalb_tax_sale",
+    "dekalb_surplus_property",
+    "rentcast",
     "landsearch",
     "landwatch",
     "land_com",
     "landandfarm",
-    "loopnet",
-    "loopnet_commercial",
-    "crexi",
     "byowner",
-    "dekalb_tax_sale",
-    "dekalb_surplus_property",
 ]
 
 
 LISTING_PLATFORMS: Dict[str, ListingPlatformConfig] = {
-    "zillow_brookhaven": ListingPlatformConfig(
-        key="zillow_brookhaven",
-        name="Zillow Brookhaven Land",
-        base_url="https://www.zillow.com",
-        search_url="https://www.zillow.com/brookhaven-ga/land/",
-        location_label="Brookhaven, GA",
-        implementation=ScraperImplementation.ZILLOW,
-        notes="Aggressive anti-bot; graceful degradation",
-        rate_limited=True,
-    ),
-    "zillow_dekalb": ListingPlatformConfig(
-        key="zillow_dekalb",
-        name="Zillow DeKalb County Land",
-        base_url="https://www.zillow.com",
-        search_url="https://www.zillow.com/dekalb-county-ga/land/",
-        location_label="DeKalb County, GA",
-        implementation=ScraperImplementation.ZILLOW,
-        notes="Aggressive anti-bot; graceful degradation",
-        rate_limited=True,
-    ),
-    "realtor": ListingPlatformConfig(
-        key="realtor",
-        name="Realtor.com Brookhaven Land",
-        base_url="https://www.realtor.com",
-        search_url=(
-            "https://www.realtor.com/realestateandhomes-search/"
-            "Brookhaven_GA/type-land/pg-{page}"
-        ),
-        location_label="Brookhaven, GA",
-        implementation=ScraperImplementation.REALTOR,
-        notes="Known 429 rate limits under heavy use",
-        rate_limited=True,
-        page_param="pg-{page}",
-    ),
-    "trulia": ListingPlatformConfig(
-        key="trulia",
-        name="Trulia Brookhaven Lot/Land",
-        base_url="https://www.trulia.com",
-        search_url="https://www.trulia.com/for_sale/Brookhaven,GA/land_type/",
-        location_label="Brookhaven, GA",
-        implementation=ScraperImplementation.SEARCH_PAGE,
-    ),
-    "homes_com": ListingPlatformConfig(
-        key="homes_com",
-        name="Homes.com Brookhaven Land",
-        base_url="https://www.homes.com",
-        search_url="https://www.homes.com/brookhaven-ga/land-for-sale/",
-        location_label="Brookhaven, GA",
-        implementation=ScraperImplementation.SEARCH_PAGE,
-    ),
     "landsearch": ListingPlatformConfig(
         key="landsearch",
         name="LandSearch Brookhaven",
@@ -158,43 +101,6 @@ LISTING_PLATFORMS: Dict[str, ListingPlatformConfig] = {
         implementation=ScraperImplementation.SEARCH_PAGE,
         page_param="page-{page}/",
     ),
-    "loopnet": ListingPlatformConfig(
-        key="loopnet",
-        name="LoopNet Brookhaven Land",
-        base_url="https://www.loopnet.com",
-        search_url=(
-            "https://www.loopnet.com/search/commercial-real-estate/"
-            "brookhaven-ga/for-sale/land/"
-        ),
-        location_label="Brookhaven, GA",
-        implementation=ScraperImplementation.LOOPNET,
-        notes="Akamai bot wall; graceful degradation when blocked",
-        rate_limited=True,
-    ),
-    "loopnet_commercial": ListingPlatformConfig(
-        key="loopnet_commercial",
-        name="LoopNet Commercial Land",
-        base_url="https://www.loopnet.com",
-        search_url=(
-            "https://www.loopnet.com/search/commercial-real-estate/"
-            "dekalb-county-ga/for-sale/land/"
-        ),
-        location_label="DeKalb County, GA",
-        implementation=ScraperImplementation.LOOPNET,
-        notes="Akamai bot wall; graceful degradation when blocked",
-        rate_limited=True,
-    ),
-    "crexi": ListingPlatformConfig(
-        key="crexi",
-        name="Crexi Georgia Residential Land",
-        base_url="https://www.crexi.com",
-        search_url="https://www.crexi.com/properties/georgia/land",
-        location_label="Georgia",
-        implementation=ScraperImplementation.CREXI,
-        notes="Cloudflare + login for full data; HTML parser with degradation",
-        rate_limited=True,
-        requires_api_key=True,
-    ),
     "byowner": ListingPlatformConfig(
         key="byowner",
         name="ByOwner DeKalb County Land",
@@ -225,6 +131,19 @@ LISTING_PLATFORMS: Dict[str, ListingPlatformConfig] = {
         location_label="DeKalb County, GA",
         implementation=ScraperImplementation.DEKALB_SURPLUS,
         notes="County_Owned_Property ArcGIS layer; OpenGov ITB portal login-walled",
+    ),
+    "rentcast": ListingPlatformConfig(
+        key="rentcast",
+        name="RentCast Active Sale Listings",
+        base_url="https://api.rentcast.io",
+        search_url="https://api.rentcast.io/v1/listings/sale",
+        location_label="Brookhaven, GA (Land)",
+        implementation=ScraperImplementation.RENTCAST,
+        notes=(
+            "Licensed API; free Developer plan (50 requests/month). "
+            "Land listings only for tiny-house lot search. Set RENTCAST_API_KEY in .env."
+        ),
+        requires_api_key=True,
     ),
 }
 

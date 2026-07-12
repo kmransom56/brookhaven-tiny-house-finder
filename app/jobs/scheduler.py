@@ -184,6 +184,7 @@ class JobScheduler:
             search_params = {
                 "location": "Brookhaven_GA",
                 "max_pages": 5,
+                "land_only": True,
             }
 
             async with get_async_session() as session:

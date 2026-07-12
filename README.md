@@ -210,7 +210,20 @@ The system runs several background jobs:
 - Only scrapes publicly available data
 - No personal information collection
 
-**Consumer portal cookies (Realtor, Zillow, etc.):** run `./scripts/camofox-login-helper.py realtor` once per portal — see [docs/COOKIE_EXPORT.md](docs/COOKIE_EXPORT.md).
+**Active listing sources:** DeKalb tax sale and county surplus (government feeds), public land listing sites, and **RentCast** (free API tier — 50 calls/month) for active Brookhaven/DeKalb sale listings when `RENTCAST_API_KEY` is set. Realtor, Zillow, and similar Kasada-protected consumer portals are not used.
+
+#### RentCast (free active listings)
+
+1. Create a free **Developer** account at [app.rentcast.io/app/api](https://app.rentcast.io/app/api) (50 API requests/month).
+2. Copy your API key into `.env`:
+   ```bash
+   RENTCAST_API_KEY=your_key_here
+   ```
+3. Restart the app. The `rentcast` adapter loads only when the key is present.
+4. Each scrape uses **one API call** by default (Brookhaven **Land** only, up to 100 listings per call). Daily scrapes stay well under the free quota.
+5. Optional wide search (extra API call): pass `rentcast_wide_search: true` in scrape params for an 8-mile radius around Brookhaven.
+
+Listings link to **DeKalb COMPASS** for parcel lookup instead of consumer portal URLs.
 
 ### Data Privacy
 - No storage of personal contact information

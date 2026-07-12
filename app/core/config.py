@@ -1,6 +1,3 @@
-import os
-import re
-
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import List, Optional
@@ -94,21 +91,15 @@ class Settings(BaseSettings):
     max_retries: int = 3
     scraping_enabled: bool = True
 
-    # Camofox anti-detection browser (REST API at CAMOFOX_URL)
-    camofox_enabled: bool = False
-    camofox_url: str = "http://localhost:9377"
-    camofox_api_key: Optional[str] = None
-    camofox_timeout: int = 60
-    camofox_wait_ms: int = 8000
-    camofox_user_id: Optional[str] = None
-    camofox_cookie_file: Optional[str] = None
-    camofox_cookie_dir: Optional[str] = None
-    # Documented proxy URL; residential proxy is configured on the Camofox server
-    scraper_proxy_url: Optional[str] = None
-    # Consumer portals (Realtor/Zillow/etc.): slower, one-at-a-time when scraping
-    consumer_portal_request_delay: float = 8.0
-    consumer_portal_burst_limit: int = 1
-    consumer_portal_sequential_scrape: bool = True
+    # RentCast API (free Developer plan: 50 requests/month)
+    rentcast_api_key: Optional[str] = None
+    rentcast_api_base: str = "https://api.rentcast.io/v1"
+    rentcast_search_city: str = "Brookhaven"
+    rentcast_search_state: str = "GA"
+    rentcast_search_latitude: float = 33.8584
+    rentcast_search_longitude: float = -84.3402
+    rentcast_property_types: str = "Land"
+    rentcast_page_limit: int = 100
 
     # Rate limiting configuration
     rate_limit_per_minute: int = 60
@@ -161,20 +152,6 @@ class Settings(BaseSettings):
     @classmethod
     def parse_list_env(cls, value: object) -> object:
         return _parse_csv_list(value)
-
-    def camofox_cookie_file_for(self, platform_key: str) -> Optional[str]:
-        """Resolve per-platform cookie file from env or global settings."""
-        if not platform_key:
-            return self.camofox_cookie_file
-        env_key = f"CAMOFOX_COOKIE_FILE_{_platform_env_suffix(platform_key)}"
-        per_platform = os.getenv(env_key, "").strip()
-        if per_platform:
-            return per_platform
-        return self.camofox_cookie_file
-
-
-def _platform_env_suffix(platform_key: str) -> str:
-    return re.sub(r"[^A-Z0-9]", "_", platform_key.upper())
 
 
 # Global settings instance

@@ -57,23 +57,64 @@ async def test_arcgis(address: str = None, lat: float = None, lon: float = None)
         print("❌ No zoning data found")
 
 
-async def test_scraping(max_pages: int = 1):
+async def test_scraping(
+    max_pages: int = 1,
+    platforms: list[str] | None = None,
+    land_only: bool = True,
+):
     """Test web scraping functionality"""
-    print(f"Testing web scraping (max {max_pages} pages)...")
+    label = ", ".join(platforms) if platforms else "all platforms"
+    type_label = "land only" if land_only else "all property types"
+    print(f"Testing web scraping ({label}, {type_label}, max {max_pages} pages)...")
 
     search_params = {"location": "Brookhaven_GA", "max_pages": max_pages}
+    if platforms:
+        search_params["platforms"] = platforms
+    if land_only:
+        search_params["land_only"] = True
 
     listings = await scraping_service.scrape_all_platforms(search_params)
 
     print(f"✅ Found {len(listings)} listings")
 
-    for i, listing in enumerate(listings[:5], 1):  # Show first 5
+    for i, listing in enumerate(listings[:10], 1):
         print(f"\n{i}. {listing.address}")
         print(f"   Price: ${listing.price:,}" if listing.price else "   Price: Unknown")
         print(
             f"   Size: {listing.acres} acres" if listing.acres else "   Size: Unknown"
         )
         print(f"   Source: {listing.source_platform}")
+
+
+async def test_rentcast(wide_search: bool = False, show: int = 20):
+    """Live RentCast pull — uses exactly one API call (two if --wide)."""
+    if not (settings.rentcast_api_key or "").strip():
+        print("❌ RENTCAST_API_KEY is not set in .env")
+        return
+
+    print("Pulling live RentCast land listings (1 API call)...")
+    search_params = {"platforms": ["rentcast"], "max_pages": 1, "land_only": True}
+    if wide_search:
+        search_params["rentcast_wide_search"] = True
+        print("Wide radius search enabled (still 1 API call)")
+
+    records = await scraping_service.scrape_all_normalized(search_params)
+    print(f"✅ RentCast returned {len(records)} listings")
+
+    for i, record in enumerate(records[:show], 1):
+        acres = (
+            f"{record.lot_acres:.3f} ac"
+            if record.lot_acres is not None
+            else "unknown size"
+        )
+        price = f"${record.price:,}" if record.price else "no price"
+        print(f"\n{i}. {record.address_raw}")
+        print(f"   Price: {price} | Size: {acres} | Type: {record.property_type}")
+        print(f"   Parcel/MLS: {record.parcel_id or 'n/a'}")
+        print(f"   Link: {record.listing_url}")
+
+    if len(records) > show:
+        print(f"\n... and {len(records) - show} more (use --show to see more)")
 
 
 async def score_lot(
@@ -215,58 +256,6 @@ def setup_database():
         print(f"❌ Database setup failed: {e}")
 
 
-async def harvest_portal_cookies_cli(
-    platform: str,
-    *,
-    all_platforms: bool = False,
-    headed: bool = True,
-    timeout_sec: int = 300,
-    no_camofox: bool = False,
-):
-    """CLI wrapper for Playwright cookie harvesting."""
-    from app.scrapers.cookie_login import (
-        harvest_all_portal_cookies,
-        harvest_portal_cookies,
-    )
-    from app.scrapers.portal_login import (
-        consumer_portal_keys_for_login,
-        list_login_platform_keys,
-    )
-
-    if all_platforms:
-        keys = consumer_portal_keys_for_login()
-        print(f"Harvesting cookies for: {', '.join(keys)}")
-        results = await harvest_all_portal_cookies(
-            keys,
-            headed=headed,
-            timeout_sec=timeout_sec,
-            push_to_camofox=not no_camofox,
-        )
-        for result in results:
-            print(
-                f"  {result.platform_key}: {result.cookie_count} cookies -> "
-                f"{result.cookie_path}"
-            )
-        return
-
-    if platform == "list":
-        print("Supported portals:")
-        for key in list_login_platform_keys():
-            print(f"  - {key}")
-        return
-
-    result = await harvest_portal_cookies(
-        platform,
-        headed=headed,
-        timeout_sec=timeout_sec,
-        push_to_camofox=not no_camofox,
-    )
-    print(f"Saved {result.cookie_count} cookies to {result.cookie_path}")
-    print(f"Final URL: {result.current_url}")
-    if result.imported_to_camofox:
-        print("Imported cookies into Camofox session")
-
-
 async def main():
     """Main CLI function"""
     parser = argparse.ArgumentParser(description="Tiny House Lot Finder CLI")
@@ -288,6 +277,33 @@ async def main():
     scrape_parser.add_argument(
         "--pages", type=int, default=1, help="Max pages to scrape"
     )
+    scrape_parser.add_argument(
+        "--platform",
+        action="append",
+        dest="platforms",
+        help="Limit to platform key(s), e.g. rentcast (repeatable)",
+    )
+    scrape_parser.add_argument(
+        "--land-only",
+        action="store_true",
+        help="RentCast: request Land listings only (1 API call)",
+    )
+
+    rentcast_parser = test_subparsers.add_parser(
+        "rentcast",
+        help="Live RentCast pull (1 API call, real listings)",
+    )
+    rentcast_parser.add_argument(
+        "--wide",
+        action="store_true",
+        help="8-mile radius around Brookhaven instead of city filter",
+    )
+    rentcast_parser.add_argument(
+        "--show",
+        type=int,
+        default=20,
+        help="Max listings to print (default 20)",
+    )
 
     # Scoring test
     score_parser = test_subparsers.add_parser("scoring", help="Test lot scoring")
@@ -306,71 +322,27 @@ async def main():
     subparsers.add_parser("setup-db", help="Initialize database")
     subparsers.add_parser("db-status", help="Show database status")
 
-    cookies_parser = subparsers.add_parser(
-        "cookies", help="Harvest portal session cookies via Playwright"
-    )
-    cookies_sub = cookies_parser.add_subparsers(dest="cookies_command")
-    login_parser = cookies_sub.add_parser(
-        "login", help="Interactive browser login and cookie export"
-    )
-    login_parser.add_argument(
-        "--platform",
-        default="realtor",
-        help="Portal key (realtor, zillow_brookhaven, loopnet, ...) or 'list'",
-    )
-    login_parser.add_argument(
-        "--all",
-        action="store_true",
-        help="Harvest all consumer portals sequentially",
-    )
-    login_parser.add_argument(
-        "--timeout",
-        type=int,
-        default=300,
-        help="Seconds to wait for login completion (default: 300)",
-    )
-    login_parser.add_argument(
-        "--headless",
-        action="store_true",
-        help="Run headless (not recommended for CAPTCHA portals)",
-    )
-    login_parser.add_argument(
-        "--no-camofox",
-        action="store_true",
-        help="Skip pushing cookies to Camofox after save",
-    )
-
     args = parser.parse_args()
 
     if args.command == "test":
         if args.test_type == "arcgis":
             await test_arcgis(args.address, args.lat, args.lon)
         elif args.test_type == "scraping":
-            await test_scraping(args.pages)
+            await test_scraping(args.pages, args.platforms, args.land_only)
+        elif args.test_type == "rentcast":
+            await test_rentcast(args.wide, args.show)
         elif args.test_type == "scoring":
             await score_lot(args.address, args.lat, args.lon, args.price, args.acres)
         elif args.test_type == "email":
             await test_email()
         else:
-            print("Available tests: arcgis, scraping, scoring, email")
+            print("Available tests: arcgis, scraping, rentcast, scoring, email")
 
     elif args.command == "setup-db":
         setup_database()
 
     elif args.command == "db-status":
         await database_status()
-
-    elif args.command == "cookies":
-        if args.cookies_command == "login":
-            await harvest_portal_cookies_cli(
-                args.platform,
-                all_platforms=args.all,
-                headed=not args.headless,
-                timeout_sec=args.timeout,
-                no_camofox=args.no_camofox,
-            )
-        else:
-            print("Available cookies commands: login")
 
     else:
         parser.print_help()

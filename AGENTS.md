@@ -41,6 +41,19 @@ pytest tests/unit/test_arcgis_client.py tests/unit/test_rules_engine.py tests/un
 
 Per the root README/user rules, run in order: `black`, `flake8`, `py_compile`. See the root-level AGENTS.md user rules for exact commands. Existing code has pre-existing formatting issues.
 
+### Listing data sources
+
+- **RentCast** (free Developer plan, 50 API calls/month): set `RENTCAST_API_KEY` in `.env`. Default is **land-only** (`RENTCAST_PROPERTY_TYPES=Land`).
+- Government feeds: DeKalb tax sale, county surplus property.
+- Public land portals: LandSearch, LandWatch, Land.com, Land And Farm, ByOwner.
+- Kasada-blocked consumer portals (Realtor, Zillow, LoopNet, Crexi, Camofox) are **removed** — do not re-add without a licensed data path.
+
+CLI smoke tests:
+```bash
+python cli.py test rentcast              # 1 API call, land listings
+python cli.py test scraping --platform rentcast
+```
+
 ### Key gotchas
 
 - **numpy/lxml/shapely versions**: The pinned versions in `requirements.txt` (`numpy==1.25.2`, `lxml==4.9.3`, `shapely==2.0.2`) are incompatible with Python 3.12. The venv installs compatible newer versions instead.
