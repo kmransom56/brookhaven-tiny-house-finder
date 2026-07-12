@@ -185,6 +185,29 @@ ENRICHMENT_SOURCES: Dict[str, EnrichmentSourceConfig] = {
         ),
         description="Zoning district validation via ArcGIS",
     ),
+    "dekalb_landmark_deeds": EnrichmentSourceConfig(
+        key="dekalb_landmark_deeds",
+        name="DeKalb Landmark Official Records",
+        service_url="https://deeds.dekalbcountyga.gov/LandmarkWeb",
+        description="County recorded deeds, plats, and legal search by parcel id",
+    ),
+    "gsccca_real_estate_index": EnrichmentSourceConfig(
+        key="gsccca_real_estate_index",
+        name="GSCCCA Georgia Real Estate Index",
+        service_url="https://search.gsccca.org/PT61Premium/AddressSearch.aspx",
+        description=(
+            "Statewide deed/lien/plat/PT-61 index since 1999. Enrichment only — "
+            "not active listings. Premium PT-61 address search ($29.95/mo) via "
+            "GSCCCA_USERNAME/GSCCCA_PASSWORD; eFiling SOAP is submission-only."
+        ),
+        requires_api_key=True,
+    ),
+    "dekalb_tax_commissioner": EnrichmentSourceConfig(
+        key="dekalb_tax_commissioner",
+        name="DeKalb Tax Commissioner Property Search",
+        service_url="https://publicaccess.dekalbtax.org/Search/Properties.aspx",
+        description="Assessor parcel profile: zoning code, land use, acreage, owner",
+    ),
     "dekalb_tax_sale": EnrichmentSourceConfig(
         key="dekalb_tax_sale",
         name="DeKalb County Tax Sale List",

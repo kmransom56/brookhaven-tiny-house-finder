@@ -45,12 +45,15 @@ Per the root README/user rules, run in order: `black`, `flake8`, `py_compile`. S
 
 - **RentCast** (free Developer plan, 50 API calls/month): set `RENTCAST_API_KEY` in `.env`. Default is **land-only** (`RENTCAST_PROPERTY_TYPES=Land`).
 - Government feeds: DeKalb tax sale, county surplus property.
+- **GSCCCA** (`gsccca.org`): enrichment only — PT-61 transfer history. **Never** automate password login (reCAPTCHA + lockout risk). Log in manually in a browser, then `python cli.py test gsccca --capture-session` once to save `.gsccca/session.json`. If locked out, wait 30–60 min before retrying.
 - Public land portals: LandSearch, LandWatch, Land.com, Land And Farm, ByOwner.
 - Kasada-blocked consumer portals (Realtor, Zillow, LoopNet, Crexi, Camofox) are **removed** — do not re-add without a licensed data path.
 
 CLI smoke tests:
 ```bash
 python cli.py test rentcast              # 1 API call, land listings
+python cli.py test gsccca --capture-session   # one-time browser login (reCAPTCHA)
+python cli.py test gsccca --address "1206 Windsor Pkwy NE, Brookhaven, GA"
 python cli.py test scraping --platform rentcast
 ```
 

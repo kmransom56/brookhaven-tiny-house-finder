@@ -101,6 +101,13 @@ class Settings(BaseSettings):
     rentcast_property_types: str = "Land"
     rentcast_page_limit: int = 100
 
+    # GSCCCA Premium (PT-61 address search — enrichment only, not listings)
+    gsccca_username: Optional[str] = None
+    gsccca_password: Optional[str] = None
+    gsccca_cookie_file: str = ".gsccca/session.json"
+    enable_gsccca_enrichment: bool = True
+    gsccca_request_delay: float = 2.0
+
     # Rate limiting configuration
     rate_limit_per_minute: int = 60
     rate_limit_per_hour: int = 1000

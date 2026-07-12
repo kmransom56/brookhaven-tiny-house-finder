@@ -117,6 +117,71 @@ async def test_rentcast(wide_search: bool = False, show: int = 20):
         print(f"\n... and {len(records) - show} more (use --show to see more)")
 
 
+async def test_gsccca(address: str, exact: bool = False, capture_session: bool = False):
+    """Live GSCCCA Premium PT-61 address search (requires subscription in .env)."""
+    from app.scrapers.gsccca_client import (
+        GSCCCAClientError,
+        SESSION_MISSING_MESSAGE,
+        capture_gsccca_session_via_browser,
+        get_gsccca_client,
+        resolve_cookie_file,
+    )
+
+    client = get_gsccca_client()
+    if capture_session:
+        print(
+            "Opening browser for a single manual login. "
+            "If your account is locked, wait 30–60 min before trying."
+        )
+        try:
+            path = await capture_gsccca_session_via_browser()
+            print(f"✅ Saved GSCCCA session cookies to {path}")
+        except Exception as exc:
+            print(f"❌ Session capture failed: {exc}")
+        return
+
+    if not client.configured:
+        print("❌ No GSCCCA session cookies yet.")
+        print(SESSION_MISSING_MESSAGE)
+        return
+
+    print(f"Searching GSCCCA PT-61 transfers for: {address}")
+    print(f"Using saved session: {resolve_cookie_file()}")
+    status = await client.test_connection()
+    if not status.get("ok"):
+        err = status.get("error", "")
+        print(f"❌ GSCCCA connection failed: {err}")
+        if "locked" in err.lower() or "too many" in err.lower():
+            print("Wait for lockout to clear before trying again.")
+        return
+
+    try:
+        result = await client.search_pt61_by_address(address, exact=exact)
+    except GSCCCAClientError as exc:
+        print(f"❌ {exc}")
+        return
+    if result.access_denied:
+        print("❌ Account lacks Premium PT-61 address search access")
+        return
+    if result.error and not result.transfers:
+        print(f"❌ Search error: {result.error}")
+        return
+
+    print(f"✅ Found {result.result_count} PT-61 transfer(s)")
+    for i, transfer in enumerate(result.transfers[:10], 1):
+        price = (
+            f"${transfer.consideration:,}"
+            if transfer.consideration is not None
+            else "n/a"
+        )
+        print(f"\n{i}. {transfer.property_address or '—'}")
+        print(f"   Sale date: {transfer.sale_date or 'n/a'} | Consideration: {price}")
+        print(f"   Seller: {transfer.seller or 'n/a'}")
+        print(f"   Buyer: {transfer.buyer or 'n/a'}")
+        if transfer.document_number:
+            print(f"   Document: {transfer.document_number}")
+
+
 async def score_lot(
     address: str = None,
     lat: float = None,
@@ -305,6 +370,25 @@ async def main():
         help="Max listings to print (default 20)",
     )
 
+    gsccca_parser = test_subparsers.add_parser(
+        "gsccca",
+        help="GSCCCA Premium PT-61 address search (subscription required)",
+    )
+    gsccca_parser.add_argument(
+        "--address",
+        help='Property address, e.g. "1206 Windsor Pkwy NE, Brookhaven, GA"',
+    )
+    gsccca_parser.add_argument(
+        "--exact",
+        action="store_true",
+        help="Exact address match instead of stem search",
+    )
+    gsccca_parser.add_argument(
+        "--capture-session",
+        action="store_true",
+        help="Open browser to complete login/reCAPTCHA and save cookies",
+    )
+
     # Scoring test
     score_parser = test_subparsers.add_parser("scoring", help="Test lot scoring")
     score_parser.add_argument("--address", help="Lot address")
@@ -331,12 +415,19 @@ async def main():
             await test_scraping(args.pages, args.platforms, args.land_only)
         elif args.test_type == "rentcast":
             await test_rentcast(args.wide, args.show)
+        elif args.test_type == "gsccca":
+            if args.capture_session:
+                await test_gsccca("", args.exact, True)
+            elif not args.address:
+                print("❌ Provide --address or use --capture-session")
+            else:
+                await test_gsccca(args.address, args.exact, False)
         elif args.test_type == "scoring":
             await score_lot(args.address, args.lat, args.lon, args.price, args.acres)
         elif args.test_type == "email":
             await test_email()
         else:
-            print("Available tests: arcgis, scraping, rentcast, scoring, email")
+            print("Available tests: arcgis, scraping, rentcast, gsccca, scoring, email")
 
     elif args.command == "setup-db":
         setup_database()
