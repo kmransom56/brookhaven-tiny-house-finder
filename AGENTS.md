@@ -63,3 +63,22 @@ python cli.py test scraping --platform rentcast
 - **DATABASE_URL**: The `.env.example` uses `sqlite:///` but the app requires `sqlite+aiosqlite:///` for async support. The `.env` has been corrected.
 - **SQLite limitations**: aiosqlite only executes one SQL statement at a time (no multi-statement batches). Connection pooling params (`pool_size`, `max_overflow`) are not supported for SQLite engines.
 - **Pydantic v2**: The codebase was written for Pydantic v1 but runs with v2. Validators use `@field_validator` / `@model_validator` (fixed). Some deprecation warnings remain.
+
+# >>> open-second-brain managed >>>
+## Open Second Brain
+
+This project shares an Obsidian-compatible vault with an active
+observing-memory layer. At session start, read the current
+preferences:
+
+    /media/keith/NVMe/Siphon-Neural-Vault/Brain/active.md
+
+Record taste signals via `brain_feedback` (MCP) or
+`o2b brain feedback` (CLI). After producing a durable artifact, call
+`brain_apply_evidence` with `result: applied | violated | outdated`
+for any preference whose `scope` matches.
+
+Do not run `o2b brain dream` from this runtime. The vault has a
+primary dream-running agent declared in `<vault>/Brain/_brain.yaml`
+(key `primary_agent`).
+# <<< open-second-brain managed <<<
