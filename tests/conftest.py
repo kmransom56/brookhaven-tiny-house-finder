@@ -23,30 +23,22 @@ from app.core.config import settings
 # Pytest configuration
 def pytest_configure(config):
     """Configure pytest with custom markers and settings"""
-    config.addinivalue_line(
-        "markers", "unit: Unit tests for individual components"
-    )
+    config.addinivalue_line("markers", "unit: Unit tests for individual components")
     config.addinivalue_line(
         "markers", "integration: Integration tests across components"
     )
     config.addinivalue_line(
         "markers", "scenarios: Edge case and real-world scenario tests"
     )
-    config.addinivalue_line(
-        "markers", "slow: Tests that take longer to run"
-    )
+    config.addinivalue_line("markers", "slow: Tests that take longer to run")
     config.addinivalue_line(
         "markers", "network: Tests that require network connectivity"
     )
-    config.addinivalue_line(
-        "markers", "email: Tests that involve email functionality"
-    )
+    config.addinivalue_line("markers", "email: Tests that involve email functionality")
     config.addinivalue_line(
         "markers", "arcgis: Tests that interact with ArcGIS services"
     )
-    config.addinivalue_line(
-        "markers", "scraping: Tests that involve web scraping"
-    )
+    config.addinivalue_line("markers", "scraping: Tests that involve web scraping")
 
 
 # Async test support
@@ -80,9 +72,9 @@ def test_session(test_engine):
     connection = test_engine.connect()
     transaction = connection.begin()
     session = Session(bind=connection)
-    
+
     yield session
-    
+
     session.close()
     transaction.rollback()
     connection.close()
@@ -93,27 +85,27 @@ def test_session(test_engine):
 def test_settings():
     """Override settings for testing"""
     original_values = {}
-    
+
     # Store original values
     test_overrides = {
-        'debug': True,
-        'database_url': "sqlite:///:memory:",
-        'va_max_eligibility': 600000,
-        'target_house_size_sqft': 700,
-        'estimated_build_cost_per_sqft': 200,
-        'request_delay': 0.1,  # Faster for tests
-        'smtp_user': 'test@example.com',
-        'smtp_password': 'test_password',
-        'notify_email': 'notify@example.com'
+        "debug": True,
+        "database_url": "sqlite:///:memory:",
+        "va_max_eligibility": 600000,
+        "target_house_size_sqft": 700,
+        "estimated_build_cost_per_sqft": 200,
+        "request_delay": 0.1,  # Faster for tests
+        "smtp_user": "test@example.com",
+        "smtp_password": "test_password",
+        "notify_email": "notify@example.com",
     }
-    
+
     for key, test_value in test_overrides.items():
         if hasattr(settings, key):
             original_values[key] = getattr(settings, key)
             setattr(settings, key, test_value)
-    
+
     yield settings
-    
+
     # Restore original values
     for key, original_value in original_values.items():
         setattr(settings, key, original_value)
@@ -123,48 +115,48 @@ def test_settings():
 @pytest.fixture
 def mock_arcgis_client():
     """Mock ArcGIS client for testing"""
-    with patch('app.services.arcgis_client.gis_client') as mock_client:
+    with patch("app.services.arcgis_client.gis_client") as mock_client:
         # Configure default successful responses
         from app.services.arcgis_client import ZoningInfo
-        
+
         mock_client.get_zoning_by_coordinates.return_value = ZoningInfo(
             zoning_district="RS-60",
             overlay_district=None,
             lot_area_sqft=10000,
-            parcel_id="TEST-001"
+            parcel_id="TEST-001",
         )
-        
+
         mock_client.get_zoning_by_address.return_value = ZoningInfo(
             zoning_district="RS-60",
             overlay_district=None,
             lot_area_sqft=10000,
-            parcel_id="TEST-001"
+            parcel_id="TEST-001",
         )
-        
+
         mock_client.test_connection.return_value = True
-        
+
         yield mock_client
 
 
 @pytest.fixture
 def mock_email_service():
     """Mock email service for testing"""
-    with patch('app.services.email_service.notification_service') as mock_service:
+    with patch("app.services.email_service.notification_service") as mock_service:
         mock_service._can_send_email.return_value = True
         mock_service._send_email.return_value = True
         mock_service.send_high_score_alert.return_value = True
         mock_service.send_daily_digest.return_value = True
         mock_service.send_weekly_summary.return_value = True
-        
+
         yield mock_service
 
 
 @pytest.fixture
 def mock_scraping_service():
     """Mock scraping service for testing"""
-    with patch('app.scrapers.listings_scraper.scraping_service') as mock_service:
+    with patch("app.scrapers.listings_scraper.scraping_service") as mock_service:
         from app.scrapers.listings_scraper import ListingData
-        
+
         # Default mock listings
         mock_listings = [
             ListingData(
@@ -174,21 +166,21 @@ def mock_scraping_service():
                 source_url="https://mock.com/listing1",
                 source_platform="mock.com",
                 description="Mock listing 1",
-                mls_id="MOCK001"
+                mls_id="MOCK001",
             ),
             ListingData(
-                address="456 Test Ave, Brookhaven, GA", 
+                address="456 Test Ave, Brookhaven, GA",
                 price=175000,
                 acres=0.30,
                 source_url="https://mock.com/listing2",
                 source_platform="mock.com",
                 description="Mock listing 2",
-                mls_id="MOCK002"
-            )
+                mls_id="MOCK002",
+            ),
         ]
-        
+
         mock_service.scrape_all_platforms.return_value = mock_listings
-        
+
         yield mock_service
 
 
@@ -198,7 +190,7 @@ def sample_lots():
     """Generate sample lot data for testing"""
     from app.models import Lot, LotStatus
     from datetime import datetime
-    
+
     lots = []
     for i in range(5):
         lot = Lot(
@@ -213,10 +205,10 @@ def sample_lots():
             status=LotStatus.ACTIVE,
             created_at=datetime.now(),
             updated_at=datetime.now(),
-            last_seen=datetime.now()
+            last_seen=datetime.now(),
         )
         lots.append(lot)
-    
+
     return lots
 
 
@@ -224,10 +216,10 @@ def sample_lots():
 def sample_zoning_data():
     """Generate sample zoning data for testing"""
     from app.models import ZoningData
-    
+
     zoning_list = []
     zoning_types = ["RS-50", "RS-60", "RS-75", "RSA", "C-1"]
-    
+
     for i in range(5):
         zoning = ZoningData(
             id=i + 1,
@@ -241,10 +233,10 @@ def sample_zoning_data():
             setback_front=25.0,
             setback_rear=15.0,
             setback_side=8.0,
-            height_limit=35.0
+            height_limit=35.0,
         )
         zoning_list.append(zoning)
-    
+
     return zoning_list
 
 
@@ -253,7 +245,7 @@ def sample_scores():
     """Generate sample score data for testing"""
     from app.models import LotScore, ScoreStatus
     from datetime import datetime
-    
+
     scores = []
     for i in range(5):
         score = LotScore(
@@ -272,10 +264,10 @@ def sample_scores():
             warnings=[f"Warning {j}" for j in range(i // 2)],
             estimated_total_cost=280000 + (i * 20000),
             estimated_build_cost=140000,
-            created_at=datetime.now()
+            created_at=datetime.now(),
         )
         scores.append(score)
-    
+
     return scores
 
 
@@ -292,15 +284,15 @@ def capture_logs():
     """Capture log output during tests"""
     import logging
     import io
-    
+
     log_capture = io.StringIO()
     handler = logging.StreamHandler(log_capture)
-    logger = logging.getLogger('app')
+    logger = logging.getLogger("app")
     logger.addHandler(handler)
     logger.setLevel(logging.DEBUG)
-    
+
     yield log_capture
-    
+
     logger.removeHandler(handler)
 
 
@@ -311,26 +303,25 @@ def performance_monitor():
     import time
     import psutil
     import os
-    
+
     process = psutil.Process(os.getpid())
-    
+
     start_time = time.time()
     start_memory = process.memory_info().rss
-    
+
     yield
-    
+
     end_time = time.time()
     end_memory = process.memory_info().rss
-    
+
     execution_time = end_time - start_time
     memory_diff = end_memory - start_memory
-    
+
     # Store metrics for analysis
-    if hasattr(pytest, '_performance_data'):
-        pytest._performance_data.append({
-            'execution_time': execution_time,
-            'memory_delta': memory_diff
-        })
+    if hasattr(pytest, "_performance_data"):
+        pytest._performance_data.append(
+            {"execution_time": execution_time, "memory_delta": memory_diff}
+        )
 
 
 # Custom pytest markers for test categorization
@@ -348,9 +339,11 @@ def pytest_collection_modifyitems(config, items):
             item.add_marker(pytest.mark.unit)
         elif "integration" in item.fspath.basename:
             item.add_marker(pytest.mark.integration)
-        elif "scenarios" in item.fspath.basename or "edge_cases" in item.fspath.basename:
+        elif (
+            "scenarios" in item.fspath.basename or "edge_cases" in item.fspath.basename
+        ):
             item.add_marker(pytest.mark.scenarios)
-        
+
         # Add markers based on test name patterns
         if "arcgis" in item.name.lower():
             item.add_marker(pytest.mark.arcgis)
@@ -369,7 +362,7 @@ def pytest_sessionstart(session):
     """Initialize test session"""
     print("Starting Brookhaven Tiny House Lot Automation System Test Suite")
     print("=" * 70)
-    
+
     # Initialize performance tracking
     pytest._performance_data = []
 
@@ -379,58 +372,53 @@ def pytest_sessionfinish(session, exitstatus):
     print("\n" + "=" * 70)
     print("Test Session Summary")
     print("=" * 70)
-    
+
     # Performance summary
-    if hasattr(pytest, '_performance_data') and pytest._performance_data:
-        avg_time = sum(d['execution_time'] for d in pytest._performance_data) / len(pytest._performance_data)
-        max_memory = max(d['memory_delta'] for d in pytest._performance_data)
-        
+    if hasattr(pytest, "_performance_data") and pytest._performance_data:
+        avg_time = sum(d["execution_time"] for d in pytest._performance_data) / len(
+            pytest._performance_data
+        )
+        max_memory = max(d["memory_delta"] for d in pytest._performance_data)
+
         print(f"Average test execution time: {avg_time:.3f} seconds")
         print(f"Maximum memory delta: {max_memory / 1024 / 1024:.1f} MB")
-    
+
     # Exit status summary
     status_messages = {
         0: "All tests passed successfully",
-        1: "Some tests failed", 
+        1: "Some tests failed",
         2: "Test execution was interrupted",
         3: "Internal error occurred",
         4: "pytest usage error",
-        5: "No tests were collected"
+        5: "No tests were collected",
     }
-    
+
     print(f"Exit status: {status_messages.get(exitstatus, 'Unknown status')}")
 
 
 # Custom test result collection
 class TestResultCollector:
     """Collect test results for analysis"""
-    
+
     def __init__(self):
-        self.results = {
-            'passed': [],
-            'failed': [],
-            'skipped': [],
-            'errors': []
-        }
-    
+        self.results = {"passed": [], "failed": [], "skipped": [], "errors": []}
+
     def add_result(self, test_name, status, details=None):
         """Add test result"""
-        self.results[status].append({
-            'name': test_name,
-            'details': details,
-            'timestamp': time.time()
-        })
-    
+        self.results[status].append(
+            {"name": test_name, "details": details, "timestamp": time.time()}
+        )
+
     def get_summary(self):
         """Get test results summary"""
         total = sum(len(results) for results in self.results.values())
         return {
-            'total': total,
-            'passed': len(self.results['passed']),
-            'failed': len(self.results['failed']),
-            'skipped': len(self.results['skipped']),
-            'errors': len(self.results['errors']),
-            'pass_rate': len(self.results['passed']) / total if total > 0 else 0
+            "total": total,
+            "passed": len(self.results["passed"]),
+            "failed": len(self.results["failed"]),
+            "skipped": len(self.results["skipped"]),
+            "errors": len(self.results["errors"]),
+            "pass_rate": len(self.results["passed"]) / total if total > 0 else 0,
         }
 
 
@@ -444,16 +432,16 @@ def test_result_collector():
 def assert_valid_lot_score(score_result):
     """Assert that a scoring result is valid"""
     from app.services.rules_engine import ScoringResult
-    
+
     assert isinstance(score_result, ScoringResult)
     assert 0 <= score_result.total_score <= 100
-    assert score_result.status in ['passed', 'failed', 'pending']
+    assert score_result.status in ["passed", "failed", "pending"]
     assert isinstance(score_result.va_loan_eligible, bool)
     assert isinstance(score_result.tiny_house_eligible, bool)
     assert isinstance(score_result.passed_checks, list)
     assert isinstance(score_result.failed_checks, list)
     assert isinstance(score_result.warnings, list)
-    
+
     if score_result.estimated_total_cost:
         assert score_result.estimated_total_cost > 0
     if score_result.estimated_build_cost:
@@ -463,11 +451,11 @@ def assert_valid_lot_score(score_result):
 def assert_valid_zoning_info(zoning_info):
     """Assert that zoning info is valid"""
     from app.services.arcgis_client import ZoningInfo
-    
+
     assert isinstance(zoning_info, ZoningInfo)
     assert zoning_info.zoning_district is not None
     assert len(zoning_info.zoning_district) > 0
-    
+
     if zoning_info.lot_area_sqft:
         assert zoning_info.lot_area_sqft > 0
 
@@ -475,13 +463,13 @@ def assert_valid_zoning_info(zoning_info):
 def assert_valid_listing_data(listing_data):
     """Assert that listing data is valid"""
     from app.scrapers.listings_scraper import ListingData
-    
+
     assert isinstance(listing_data, ListingData)
     assert listing_data.address is not None
     assert len(listing_data.address.strip()) > 0
     assert listing_data.source_url is not None
     assert listing_data.source_platform is not None
-    
+
     if listing_data.price:
         assert listing_data.price > 0
     if listing_data.acres:
@@ -490,8 +478,8 @@ def assert_valid_listing_data(listing_data):
 
 # Export helper functions for use in tests
 __all__ = [
-    'assert_valid_lot_score',
-    'assert_valid_zoning_info', 
-    'assert_valid_listing_data',
-    'TestResultCollector'
+    "assert_valid_lot_score",
+    "assert_valid_zoning_info",
+    "assert_valid_listing_data",
+    "TestResultCollector",
 ]

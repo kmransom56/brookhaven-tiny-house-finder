@@ -17,7 +17,7 @@ def _parse_csv_list(value: object) -> object:
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", case_sensitive=False)
+    model_config = SettingsConfigDict(env_file=".env", case_sensitive=False, extra="ignore")
     """Application settings and configuration with security improvements"""
 
     # App configuration

@@ -8,9 +8,10 @@ import os
 import sys
 import uvicorn
 
+
 def main():
     parser = argparse.ArgumentParser(
-        description='Brookhaven Bungalow Court Lot & Lender Analyzer',
+        description="Brookhaven Bungalow Court Lot & Lender Analyzer",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
@@ -20,52 +21,51 @@ Examples:
   python start_bungalow.py --host 127.0.0.1 --port 11004  # Local only
 
 Recommended ports: 11001, 11002, 11003, 11004, 11005 (range 11000-12000)
-        """
+        """,
     )
-    
+
     parser.add_argument(
-        '--port', '-p',
+        "--port",
+        "-p",
         type=int,
         default=11001,
-        help='Port to run the application on (default: 11001, range: 11000-12000 recommended)'
+        help="Port to run the application on (default: 11001, range: 11000-12000 recommended)",
     )
-    
+
     parser.add_argument(
-        '--host', '-H',
-        default='0.0.0.0',
-        help='Host to bind to (default: 0.0.0.0 for all interfaces)'
+        "--host",
+        "-H",
+        default="0.0.0.0",
+        help="Host to bind to (default: 0.0.0.0 for all interfaces)",
     )
-    
+
     parser.add_argument(
-        '--debug',
-        action='store_true',
-        help='Enable debug mode with auto-reload'
+        "--debug", action="store_true", help="Enable debug mode with auto-reload"
     )
-    
+
     parser.add_argument(
-        '--workers',
-        type=int,
-        default=1,
-        help='Number of worker processes (default: 1)'
+        "--workers", type=int, default=1, help="Number of worker processes (default: 1)"
     )
-    
+
     args = parser.parse_args()
-    
+
     # Validate port range
     if not (1024 <= args.port <= 65535):
         print("❌ Error: Port must be between 1024 and 65535")
         sys.exit(1)
-    
+
     # Recommend port range
     if not (11000 <= args.port <= 12000):
         print(f"⚠️  Warning: Port {args.port} is outside recommended range 11000-12000")
         print("   Consider using a port in the 11000-12000 range to avoid conflicts")
-    
+
     # Check if main.py exists
-    if not os.path.exists('main.py'):
-        print("❌ Error: main.py not found. Please run this script from the tiny_house_lot_finder directory")
+    if not os.path.exists("main.py"):
+        print(
+            "❌ Error: main.py not found. Please run this script from the tiny_house_lot_finder directory"
+        )
         sys.exit(1)
-    
+
     print("=" * 70)
     print("🏘️  Brookhaven Bungalow Court Lot & Lender Analyzer")
     print("=" * 70)
@@ -83,26 +83,29 @@ Recommended ports: 11001, 11002, 11003, 11004, 11005 (range 11000-12000)
     print("Press Ctrl+C to stop the application")
     print("=" * 70)
     print()
-    
+
     # Set environment variables for the application
-    os.environ['APP_PORT'] = str(args.port)
-    os.environ['APP_HOST'] = args.host
-    
+    os.environ["APP_PORT"] = str(args.port)
+    os.environ["APP_HOST"] = args.host
+
     try:
         uvicorn.run(
             "main:app",
             host=args.host,
             port=args.port,
             reload=args.debug,
-            workers=args.workers if not args.debug else 1,  # Can't use workers with reload
+            workers=(
+                args.workers if not args.debug else 1
+            ),  # Can't use workers with reload
             log_level="info",
-            access_log=True
+            access_log=True,
         )
     except KeyboardInterrupt:
         print("\n👋 Application stopped by user")
     except Exception as e:
         print(f"\n❌ Error starting application: {e}")
         sys.exit(1)
+
 
 if __name__ == "__main__":
     main()

@@ -23,7 +23,7 @@ from fastapi.testclient import TestClient
 from unittest.mock import patch, Mock
 from typing import List, Dict, Any
 
-from app.main import app
+from main import app
 from app.core.database import get_session_dependency
 
 
