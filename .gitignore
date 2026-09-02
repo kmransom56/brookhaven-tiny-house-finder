@@ -168,3 +168,25 @@ Desktop.ini
 
 # Docker
 .dockerignore
+# --- sovereign drift (auto 2026-09-02) ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+*_env/
+env/
+node_modules/
+dist/
+build/
+.next/
+out/
+.DS_Store
+*.log
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.env
+.env.local
+.env.bak*
+
