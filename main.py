@@ -2,6 +2,7 @@
 Main FastAPI application for Tiny House Lot Finder with security and performance fixes
 """
 
+import asyncio
 import logging
 import sys
 import uuid
@@ -94,7 +95,9 @@ async def lifespan(app: FastAPI):
         # Health check on startup
         from app.services.arcgis_client import gis_client
 
-        arcgis_healthy = await gis_client.test_connection()
+        arcgis_healthy = await asyncio.wait_for(
+            gis_client.test_connection(), timeout=3.0
+        )
         logger.info(
             f"ArcGIS service health check: {'PASS' if arcgis_healthy else 'FAIL'}"
         )
@@ -269,7 +272,9 @@ async def status(request: Request):
         # ArcGIS service health check
         try:
             start_time = time.time()
-            arcgis_healthy = await gis_client.test_connection()
+            arcgis_healthy = await asyncio.wait_for(
+                gis_client.test_connection(), timeout=3.0
+            )
             response_time = (time.time() - start_time) * 1000
 
             health_checks["arcgis"] = {
