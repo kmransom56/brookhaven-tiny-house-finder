@@ -25,7 +25,7 @@ geopy==2.4.1
 apscheduler==3.10.4
 
 # Email notifications (async)
-aiosmtplib==3.0.1
+aiosmtplib==5.1.2
 
 # Configuration and environment
 pydantic-settings==2.1.0
