@@ -81,7 +81,7 @@ typing-extensions==4.16.0
 typing-inspection==0.4.2
 tzdata==2026.3
 tzlocal==5.4.4
-urllib3==2.7.0
+urllib3==2.8.0
 uvicorn==0.24.0
 uvloop==0.22.1
 validators==0.22.0
