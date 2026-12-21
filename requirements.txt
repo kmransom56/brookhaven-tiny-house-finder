@@ -54,7 +54,7 @@ slowapi==0.1.9
 redis==5.0.1  # Optional: for distributed rate limiting
 
 # Input validation and sanitization
-bleach==6.1.0  # HTML sanitization
+bleach==6.4.0  # HTML sanitization
 validators==0.22.0  # Additional validation utilities
 
 # Monitoring and health checks
