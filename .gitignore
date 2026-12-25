@@ -105,6 +105,7 @@ celerybeat.pid
 # Environments
 .env
 .gsccca/
+.rentcast/
 .venv
 env/
 venv/

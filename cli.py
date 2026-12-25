@@ -86,10 +86,29 @@ async def test_scraping(
         print(f"   Source: {listing.source_platform}")
 
 
-async def test_rentcast(wide_search: bool = False, show: int = 20):
+async def test_rentcast(wide_search: bool = False, show: int = 20, usage_only: bool = False):
     """Live RentCast pull — uses exactly one API call (two if --wide)."""
+    from app.scrapers.rentcast_client import rentcast_usage_tracker
+
+    if usage_only:
+        status = rentcast_usage_tracker.status()
+        print(f"RentCast usage for {status['month']}:")
+        print(f"   {status['count']} / {status['cap']} calls used "
+              f"({status['remaining']} remaining before the guard blocks calls)")
+        print(f"   Usage file: {rentcast_usage_tracker.path}")
+        return
+
     if not (settings.rentcast_api_key or "").strip():
         print("❌ RENTCAST_API_KEY is not set in .env")
+        return
+
+    status = rentcast_usage_tracker.status()
+    if status["remaining"] <= 0:
+        print(
+            f"❌ RentCast monthly cap already reached ({status['count']}/{status['cap']} "
+            f"for {status['month']}). Skipping to avoid overage billing — raise "
+            "RENTCAST_MONTHLY_CAP in .env if you're sure your plan can absorb more calls."
+        )
         return
 
     print("Pulling live RentCast land listings (1 API call)...")
@@ -115,6 +134,10 @@ async def test_rentcast(wide_search: bool = False, show: int = 20):
 
     if len(records) > show:
         print(f"\n... and {len(records) - show} more (use --show to see more)")
+
+    status = rentcast_usage_tracker.status()
+    print(f"\nRentCast usage: {status['count']}/{status['cap']} calls used "
+          f"for {status['month']} ({status['remaining']} remaining)")
 
 
 async def test_gsccca(address: str, exact: bool = False, capture_session: bool = False):
@@ -369,6 +392,11 @@ async def main():
         default=20,
         help="Max listings to print (default 20)",
     )
+    rentcast_parser.add_argument(
+        "--usage",
+        action="store_true",
+        help="Just print this month's call count vs. the cap — no API call made",
+    )
 
     gsccca_parser = test_subparsers.add_parser(
         "gsccca",
@@ -414,7 +442,7 @@ async def main():
         elif args.test_type == "scraping":
             await test_scraping(args.pages, args.platforms, args.land_only)
         elif args.test_type == "rentcast":
-            await test_rentcast(args.wide, args.show)
+            await test_rentcast(args.wide, args.show, args.usage)
         elif args.test_type == "gsccca":
             if args.capture_session:
                 await test_gsccca("", args.exact, True)

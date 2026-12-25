@@ -101,6 +101,13 @@ class Settings(BaseSettings):
     rentcast_property_types: str = "Land"
     rentcast_page_limit: int = 100
 
+    # RentCast spend guard — refuse calls once the monthly count hits this cap,
+    # BEFORE the HTTP request goes out, so the free-tier overage fee (~$0.20/call)
+    # is never silently billed. Default of 45 leaves a 5-request buffer under the
+    # 50/month Developer plan limit.
+    rentcast_monthly_cap: int = 45
+    rentcast_usage_file: str = ".rentcast/usage.json"
+
     # GSCCCA Premium (PT-61 address search — enrichment only, not listings)
     gsccca_username: Optional[str] = None
     gsccca_password: Optional[str] = None

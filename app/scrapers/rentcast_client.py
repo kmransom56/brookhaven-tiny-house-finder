@@ -4,9 +4,12 @@ RentCast property listings API client (Developer plan: 50 free requests/month).
 
 from __future__ import annotations
 
+import json
 import logging
+import threading
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 from urllib.parse import quote, urlencode
 
@@ -144,6 +147,73 @@ def parse_sale_listings_payload(payload: Any) -> List[Dict[str, Any]]:
     return []
 
 
+class RentCastQuotaExceededError(RuntimeError):
+    """Raised when the configured monthly RentCast call cap would be exceeded.
+
+    Raised BEFORE the HTTP request is sent, so a capped-out month never
+    reaches the network and never risks the free tier's overage fee
+    (~$0.20/request past 50/month on the Developer plan).
+    """
+
+
+class RentCastUsageTracker:
+    """
+    Persists a monthly RentCast call count to a local JSON file so the cap is
+    enforced across process restarts and across every caller (the daily
+    scheduler job, manual CLI runs, tests, etc.) that shares the same file —
+    not just in-memory per process.
+    """
+
+    def __init__(self, path: Optional[Path] = None, cap: Optional[int] = None):
+        self.path = Path(path) if path else Path(settings.rentcast_usage_file)
+        self.cap = cap if cap is not None else settings.rentcast_monthly_cap
+        self._lock = threading.Lock()
+
+    @staticmethod
+    def _current_month() -> str:
+        return datetime.utcnow().strftime("%Y-%m")
+
+    def _load(self) -> Dict[str, Any]:
+        try:
+            raw = json.loads(self.path.read_text())
+        except (FileNotFoundError, ValueError, OSError):
+            return {}
+        return raw if isinstance(raw, dict) else {}
+
+    def _save(self, data: Dict[str, Any]) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text(json.dumps(data))
+
+    def status(self) -> Dict[str, Any]:
+        """Current month, call count, cap, and remaining headroom."""
+        with self._lock:
+            data = self._load()
+            month = self._current_month()
+            count = int(data.get("count", 0)) if data.get("month") == month else 0
+            return {
+                "month": month,
+                "count": count,
+                "cap": self.cap,
+                "remaining": max(0, self.cap - count),
+            }
+
+    def record_call(self) -> int:
+        """Increment and persist the counter for the current month. Returns the new count."""
+        with self._lock:
+            data = self._load()
+            month = self._current_month()
+            if data.get("month") != month:
+                data = {"month": month, "count": 0}
+            data["count"] = int(data.get("count", 0)) + 1
+            self._save(data)
+            return data["count"]
+
+
+# Shared tracker so every RentCastClient instance (and any process pointed at
+# the same usage file) draws from one counter.
+rentcast_usage_tracker = RentCastUsageTracker()
+
+
 class RentCastClient:
     """Thin async wrapper around the RentCast REST API."""
 
@@ -152,13 +222,19 @@ class RentCastClient:
         api_key: Optional[str] = None,
         base_url: Optional[str] = None,
         timeout: Optional[float] = None,
+        usage_tracker: Optional[RentCastUsageTracker] = None,
     ):
         self.api_key = (api_key or settings.rentcast_api_key or "").strip()
         self.base_url = (base_url or settings.rentcast_api_base).rstrip("/")
         self.timeout = timeout or float(settings.http_timeout)
+        self.usage_tracker = usage_tracker or rentcast_usage_tracker
 
     def is_configured(self) -> bool:
         return bool(self.api_key)
+
+    def get_usage_status(self) -> Dict[str, Any]:
+        """Current month's call count vs. the configured cap."""
+        return self.usage_tracker.status()
 
     async def fetch_sale_listings(
         self,
@@ -170,6 +246,16 @@ class RentCastClient:
             raise RuntimeError(
                 "RentCast API key is not configured. Set RENTCAST_API_KEY in .env "
                 "(free Developer plan: 50 requests/month at app.rentcast.io)."
+            )
+
+        status = self.usage_tracker.status()
+        if status["remaining"] <= 0:
+            raise RentCastQuotaExceededError(
+                f"RentCast monthly cap reached ({status['count']}/{status['cap']} "
+                f"calls used for {status['month']}). Refusing to call the API to "
+                "avoid overage billing (~$0.20/request past the free 50/month "
+                "Developer plan limit). Raise RENTCAST_MONTHLY_CAP in .env only "
+                "after confirming your RentCast plan/billing can absorb more calls."
             )
 
         query = dict(params)
@@ -194,4 +280,9 @@ class RentCastClient:
                     "50 requests/month and 20 requests/second."
                 )
             response.raise_for_status()
-            return parse_sale_listings_payload(response.json())
+            listings = parse_sale_listings_payload(response.json())
+
+        # Only count calls that actually reached and were billed by RentCast —
+        # not the key-missing/401/429 short-circuits above.
+        self.usage_tracker.record_call()
+        return listings
