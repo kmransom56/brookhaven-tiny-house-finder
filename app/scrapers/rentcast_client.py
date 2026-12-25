@@ -4,13 +4,16 @@ RentCast property listings API client (Developer plan: 50 free requests/month).
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import json
 import logging
+import os
 import threading
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterator, List, Optional, TextIO
 from urllib.parse import quote, urlencode
 
 import httpx
@@ -148,11 +151,20 @@ def parse_sale_listings_payload(payload: Any) -> List[Dict[str, Any]]:
 
 
 class RentCastQuotaExceededError(RuntimeError):
-    """Raised when the configured monthly RentCast call cap would be exceeded.
+    """Raised when the configured monthly RentCast call cap would be reached.
 
     Raised BEFORE the HTTP request is sent, so a capped-out month never
     reaches the network and never risks the free tier's overage fee
     (~$0.20/request past 50/month on the Developer plan).
+    """
+
+
+class RentCastUsageStateError(RentCastQuotaExceededError):
+    """The usage ledger exists but can't be read (corrupt/truncated).
+
+    Subclasses RentCastQuotaExceededError so existing callers that only
+    catch that type still fail closed (refuse the call) instead of treating
+    unreadable state as "no usage yet" and silently resetting the cap.
     """
 
 
@@ -162,6 +174,20 @@ class RentCastUsageTracker:
     enforced across process restarts and across every caller (the daily
     scheduler job, manual CLI runs, tests, etc.) that shares the same file —
     not just in-memory per process.
+
+    Reservation is a single atomic operation (file-locked check-and-increment)
+    so two processes racing on the same file can't both observe headroom and
+    both proceed — the slot is reserved before the HTTP request is ever sent,
+    not recorded afterward. A reservation that turns out not to have been
+    billed (RentCast rejected the key or rate-limited the call) is explicitly
+    released; everything else — including a malformed response body — stays
+    counted, erring toward never exceeding the real cap rather than exactness.
+
+    Resets on calendar-month boundaries (UTC), not on the RentCast account's
+    actual subscription billing date. For an account not activated on the
+    1st this can allow more than `cap` calls across a reset boundary within
+    one real billing period — accepted as a known simplification given the
+    small dollar amounts involved (~$0.20/request).
     """
 
     def __init__(self, path: Optional[Path] = None, cap: Optional[int] = None):
@@ -173,23 +199,55 @@ class RentCastUsageTracker:
     def _current_month() -> str:
         return datetime.utcnow().strftime("%Y-%m")
 
-    def _load(self) -> Dict[str, Any]:
-        try:
-            raw = json.loads(self.path.read_text())
-        except (FileNotFoundError, ValueError, OSError):
-            return {}
-        return raw if isinstance(raw, dict) else {}
-
-    def _save(self, data: Dict[str, Any]) -> None:
+    @contextlib.contextmanager
+    def _locked_file(self) -> Iterator[TextIO]:
+        """Open the ledger with an exclusive cross-process lock held for the
+        whole read-modify-write, so two OS processes (scheduler + CLI, say)
+        sharing this file can't both read stale state before either writes."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(data))
+        # "a+" creates the file if missing without truncating an existing one.
+        f = open(self.path, "a+")
+        try:
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+            f.seek(0)
+            yield f
+        finally:
+            fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+            f.close()
+
+    def _read(self, f: TextIO) -> Dict[str, Any]:
+        f.seek(0)
+        raw = f.read()
+        if not raw.strip():
+            return {}
+        try:
+            data = json.loads(raw)
+        except ValueError as exc:
+            raise RentCastUsageStateError(
+                f"RentCast usage ledger at {self.path} is corrupt or unreadable "
+                f"({exc}). Refusing to guess the current call count — that could "
+                "silently reset the spend cap and risk overage billing. Inspect "
+                "the file (and your actual RentCast usage this billing period) "
+                "before deleting or fixing it by hand."
+            ) from exc
+        return data if isinstance(data, dict) else {}
+
+    def _write(self, f: TextIO, data: Dict[str, Any]) -> None:
+        f.seek(0)
+        f.truncate()
+        f.write(json.dumps(data))
+        f.flush()
+        os.fsync(f.fileno())
+
+    def _count_for_current_month(self, data: Dict[str, Any], month: str) -> int:
+        return int(data.get("count", 0)) if data.get("month") == month else 0
 
     def status(self) -> Dict[str, Any]:
-        """Current month, call count, cap, and remaining headroom."""
-        with self._lock:
-            data = self._load()
+        """Current month, call count, cap, and remaining headroom. Read-only."""
+        with self._lock, self._locked_file() as f:
+            data = self._read(f)
             month = self._current_month()
-            count = int(data.get("count", 0)) if data.get("month") == month else 0
+            count = self._count_for_current_month(data, month)
             return {
                 "month": month,
                 "count": count,
@@ -197,16 +255,39 @@ class RentCastUsageTracker:
                 "remaining": max(0, self.cap - count),
             }
 
-    def record_call(self) -> int:
-        """Increment and persist the counter for the current month. Returns the new count."""
-        with self._lock:
-            data = self._load()
+    def reserve_call(self) -> int:
+        """Atomically check-and-increment before the request is sent.
+
+        Raises RentCastQuotaExceededError if the cap is already reached.
+        Returns the new count on success.
+        """
+        with self._lock, self._locked_file() as f:
+            data = self._read(f)
             month = self._current_month()
-            if data.get("month") != month:
-                data = {"month": month, "count": 0}
-            data["count"] = int(data.get("count", 0)) + 1
-            self._save(data)
-            return data["count"]
+            count = self._count_for_current_month(data, month)
+            if count >= self.cap:
+                raise RentCastQuotaExceededError(
+                    f"RentCast monthly cap reached ({count}/{self.cap} calls "
+                    f"used for {month}). Refusing to call the API to avoid "
+                    "overage billing (~$0.20/request past the free 50/month "
+                    "Developer plan limit). Raise RENTCAST_MONTHLY_CAP in .env "
+                    "only after confirming your RentCast plan/billing can "
+                    "absorb more calls."
+                )
+            count += 1
+            self._write(f, {"month": month, "count": count})
+            return count
+
+    def release_call(self) -> None:
+        """Give back a reservation that's confirmed not to have been billed
+        (e.g. RentCast rejected the key or rate-limited the request)."""
+        with self._lock, self._locked_file() as f:
+            data = self._read(f)
+            month = self._current_month()
+            count = self._count_for_current_month(data, month)
+            if count > 0:
+                count -= 1
+            self._write(f, {"month": month, "count": count})
 
 
 # Shared tracker so every RentCastClient instance (and any process pointed at
@@ -248,15 +329,11 @@ class RentCastClient:
                 "(free Developer plan: 50 requests/month at app.rentcast.io)."
             )
 
-        status = self.usage_tracker.status()
-        if status["remaining"] <= 0:
-            raise RentCastQuotaExceededError(
-                f"RentCast monthly cap reached ({status['count']}/{status['cap']} "
-                f"calls used for {status['month']}). Refusing to call the API to "
-                "avoid overage billing (~$0.20/request past the free 50/month "
-                "Developer plan limit). Raise RENTCAST_MONTHLY_CAP in .env only "
-                "after confirming your RentCast plan/billing can absorb more calls."
-            )
+        # Reserve the slot atomically BEFORE sending — not a check followed by
+        # a later increment — so two processes (e.g. the scheduler and a
+        # manual CLI run) racing on the same ledger can't both see headroom
+        # and both proceed. Raises RentCastQuotaExceededError if no headroom.
+        self.usage_tracker.reserve_call()
 
         query = dict(params)
         if offset:
@@ -271,18 +348,23 @@ class RentCastClient:
         async with httpx.AsyncClient(timeout=self.timeout) as client:
             response = await client.get(url, headers=headers)
             if response.status_code == 401:
+                # Rejected before processing — not billed. Give the slot back.
+                self.usage_tracker.release_call()
                 raise RuntimeError(
                     "RentCast rejected the API key (401). Check RENTCAST_API_KEY."
                 )
             if response.status_code == 429:
+                # Rate-limited before processing — not billed. Give the slot back.
+                self.usage_tracker.release_call()
                 raise RuntimeError(
                     "RentCast rate limit exceeded (429). Free tier allows "
                     "50 requests/month and 20 requests/second."
                 )
             response.raise_for_status()
+            # The reservation above already counts this call. Everything past
+            # this point (a 2xx we can't parse, a 5xx, etc.) stays counted —
+            # we can't be sure RentCast didn't process/bill it, and erring
+            # toward undercounting remaining quota is safer than overage.
             listings = parse_sale_listings_payload(response.json())
 
-        # Only count calls that actually reached and were billed by RentCast —
-        # not the key-missing/401/429 short-circuits above.
-        self.usage_tracker.record_call()
         return listings

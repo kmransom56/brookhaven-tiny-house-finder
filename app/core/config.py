@@ -105,8 +105,10 @@ class Settings(BaseSettings):
     # BEFORE the HTTP request goes out, so the free-tier overage fee (~$0.20/call)
     # is never silently billed. Default of 45 leaves a 5-request buffer under the
     # 50/month Developer plan limit.
+    # Lives under data/ (already bind-mounted in docker-compose.yml alongside the
+    # SQLite DB) so the counter survives container rebuilds instead of resetting.
     rentcast_monthly_cap: int = 45
-    rentcast_usage_file: str = ".rentcast/usage.json"
+    rentcast_usage_file: str = "data/.rentcast_usage.json"
 
     # GSCCCA Premium (PT-61 address search — enrichment only, not listings)
     gsccca_username: Optional[str] = None
