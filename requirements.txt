@@ -1,7 +1,6 @@
 # Core FastAPI and web framework
-fastapi==0.104.1
+fastapi==0.119.1
 uvicorn[standard]==0.24.0
-python-multipart==0.0.6
 
 # Database and ORM with async support
 sqlmodel==0.0.14
@@ -11,7 +10,7 @@ alembic==1.13.1
 
 # HTTP clients and web scraping with retry support
 httpx==0.25.2
-requests==2.31.0
+requests==2.34.2  # Used by tests/integration/test_docker_integration.py
 beautifulsoup4==4.12.2
 lxml==6.1.0
 tenacity==8.2.3  # Retry logic with exponential backoff
@@ -35,39 +34,14 @@ python-dotenv==1.0.0
 pandas==2.1.4
 numpy==1.26.4
 
-# Structured logging with correlation IDs
-loguru==0.7.2
-structlog==23.2.0
-
 # Testing framework
 pytest==7.4.3
 pytest-asyncio==0.21.1
 pytest-cov==4.1.0
 pytest-mock==3.12.0
 
-# Security enhancements
-passlib[bcrypt]==1.7.4
-python-jose[cryptography]==3.3.0
-
 # Rate limiting and performance
 slowapi==0.1.9
-redis==5.0.1  # Optional: for distributed rate limiting
-
-# Input validation and sanitization
-bleach==6.1.0  # HTML sanitization
-validators==0.22.0  # Additional validation utilities
-
-# Monitoring and health checks
-prometheus-client==0.19.0  # Optional: metrics collection
-
-# Development and debugging tools
-rich==13.7.0  # Rich console output
-typer==0.9.0  # CLI framework
-# Database connection pooling optimization
-asyncpg==0.29.0  # PostgreSQL async driver (if switching from SQLite)
-
-# Circuit breaker pattern
-pybreaker==1.0.1  # Alternative circuit breaker implementation
 
 # Additional async utilities
 aiodns==3.1.1  # Async DNS resolution
