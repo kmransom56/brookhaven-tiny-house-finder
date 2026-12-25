@@ -255,11 +255,14 @@ class RentCastUsageTracker:
                 "remaining": max(0, self.cap - count),
             }
 
-    def reserve_call(self) -> int:
+    def reserve_call(self) -> str:
         """Atomically check-and-increment before the request is sent.
 
         Raises RentCastQuotaExceededError if the cap is already reached.
-        Returns the new count on success.
+        Returns the month (YYYY-MM) the reservation was recorded against —
+        callers must pass this back to release_call() rather than relying on
+        "the current month" at release time, since a long-running request can
+        straddle a month rollover (see release_call's docstring).
         """
         with self._lock, self._locked_file() as f:
             data = self._read(f)
@@ -276,18 +279,29 @@ class RentCastUsageTracker:
                 )
             count += 1
             self._write(f, {"month": month, "count": count})
-            return count
+            return month
 
-    def release_call(self) -> None:
+    def release_call(self, reserved_month: str) -> None:
         """Give back a reservation that's confirmed not to have been billed
-        (e.g. RentCast rejected the key or rate-limited the request)."""
+        (e.g. RentCast rejected the key or rate-limited the request).
+
+        Takes the month reserve_call() returned, NOT "the current month" —
+        if a request straddles a month rollover (reserved in December,
+        rejected after the ledger has already moved on to January), naively
+        decrementing "whatever month is current now" would erase a different,
+        legitimate January reservation. If the ledger has moved past
+        reserved_month, the old reservation can't be un-counted from a ledger
+        that no longer tracks that month; this is a no-op rather than
+        corrupting the new month's count.
+        """
         with self._lock, self._locked_file() as f:
             data = self._read(f)
-            month = self._current_month()
-            count = self._count_for_current_month(data, month)
+            if data.get("month") != reserved_month:
+                return
+            count = int(data.get("count", 0))
             if count > 0:
                 count -= 1
-            self._write(f, {"month": month, "count": count})
+            self._write(f, {"month": reserved_month, "count": count})
 
 
 # Shared tracker so every RentCastClient instance (and any process pointed at
@@ -333,7 +347,7 @@ class RentCastClient:
         # a later increment — so two processes (e.g. the scheduler and a
         # manual CLI run) racing on the same ledger can't both see headroom
         # and both proceed. Raises RentCastQuotaExceededError if no headroom.
-        self.usage_tracker.reserve_call()
+        reserved_month = self.usage_tracker.reserve_call()
 
         query = dict(params)
         if offset:
@@ -349,13 +363,13 @@ class RentCastClient:
             response = await client.get(url, headers=headers)
             if response.status_code == 401:
                 # Rejected before processing — not billed. Give the slot back.
-                self.usage_tracker.release_call()
+                self.usage_tracker.release_call(reserved_month)
                 raise RuntimeError(
                     "RentCast rejected the API key (401). Check RENTCAST_API_KEY."
                 )
             if response.status_code == 429:
                 # Rate-limited before processing — not billed. Give the slot back.
-                self.usage_tracker.release_call()
+                self.usage_tracker.release_call(reserved_month)
                 raise RuntimeError(
                     "RentCast rate limit exceeded (429). Free tier allows "
                     "50 requests/month and 20 requests/second."
