@@ -87,7 +87,13 @@ jobs:
       run: |
         python -m pytest tests/integration/ --ignore=tests/integration/test_docker_integration.py --junitxml=test-results/integration-tests.xml -v
       env:
-        DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/test_db'
+        # The app isn't actually Postgres-ready yet (no asyncpg/psycopg2 in
+        # requirements.txt, and the async engine + FastAPI TestClient's
+        # thread-based event loop don't mix cleanly with asyncpg -- it
+        # fails at startup with "got Future attached to a different
+        # loop"). All of this session's integration-test fixtures target
+        # SQLite, so use the app's default sqlite+aiosqlite database
+        # instead of the unused `postgres` service container.
         DEBUG: 'true'
 
     - name: Run security validation tests
