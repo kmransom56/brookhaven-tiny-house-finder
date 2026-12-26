@@ -143,7 +143,7 @@ run_docker_tests() {
     # Wait for container to be ready
     log "Waiting for container to be ready..."
     for i in $(seq 1 30); do
-        if curl -f http://localhost:$TEST_PORT/health >/dev/null 2>&1; then
+        if curl -f http://localhost:$TEST_PORT/api/v1/health >/dev/null 2>&1; then
             success "Container is ready"
             break
         fi

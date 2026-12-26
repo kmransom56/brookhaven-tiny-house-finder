@@ -150,8 +150,8 @@ jobs:
         # Wait for container to be ready
         sleep 30
 
-        # Test health endpoint
-        curl -f http://localhost:8000/health || exit 1
+        # Test health endpoint (router is mounted under /api/v1 in main.py)
+        curl -f http://localhost:8000/api/v1/health || exit 1
 
         # Check container logs
         docker logs test-container

@@ -295,7 +295,7 @@ docker build -t test-image .
 docker logs test-container
 
 # Network connectivity issues
-docker run --rm --network host test-image curl http://localhost:8000/health
+docker run --rm --network host test-image curl http://localhost:8000/api/v1/health
 ```
 
 #### Database Test Issues
