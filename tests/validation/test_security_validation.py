@@ -120,7 +120,7 @@ class TestInputValidationAndSanitization:
             
             # DOM-based XSS attempts
             "'-alert('xss')-'",
-            "";alert('xss');//",
+            "\"\";alert('xss');//",
             "</script><script>alert('xss')</script>"
         ]
         

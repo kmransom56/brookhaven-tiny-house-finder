@@ -33,6 +33,10 @@ from app.models.bungalow_court import (
 
 logger = logging.getLogger(__name__)
 
+# VA/FHA multi-unit conforming loan limit multipliers, applied to
+# settings.va_max_eligibility (the 1-unit limit) for 2-4 unit properties.
+VA_UNIT_LOAN_LIMIT_MULTIPLIERS = {1: 1.0, 2: 1.2875, 3: 1.5556, 4: 1.9327}
+
 
 class LenderMatchingService:
     """Service for matching borrowers with appropriate lenders"""
@@ -125,7 +129,10 @@ class LenderMatchingService:
 
             # Calculate loan parameters
             total_cost = financial_analysis.total_development_cost
-            max_va_amount = settings.va_max_eligibility
+            unit_multiplier = VA_UNIT_LOAN_LIMIT_MULTIPLIERS.get(
+                unit_count, VA_UNIT_LOAN_LIMIT_MULTIPLIERS[4]
+            )
+            max_va_amount = settings.va_max_eligibility * unit_multiplier
 
             # VA loan eligibility factors
             eligibility_factors = {}
@@ -184,8 +191,12 @@ class LenderMatchingService:
                     f"DTI ratio {dti_ratio:.1%} may exceed VA guidelines"
                 )
 
-            # Calculate LTV
-            loan_amount = min(total_cost, max_va_amount)
+            # Calculate LTV. A property within the (unit-scaled) VA limit can
+            # use its recommended loan amount as-is; one that exceeds it falls
+            # back to the base single-unit VA limit as the most it could still
+            # borrow under VA financing.
+            loan_cap = max_va_amount if total_cost <= max_va_amount else settings.va_max_eligibility
+            loan_amount = min(financial_analysis.recommended_loan_amount, loan_cap)
             ltv_ratio = loan_amount / total_cost if total_cost > 0 else 0
 
             # Property tax and insurance estimates
@@ -246,11 +257,16 @@ class LenderMatchingService:
             Application tracker record
         """
         try:
-            # Create application tracker
+            # Create application tracker. bungalow_analysis_id/lender_id are
+            # the authoritative identifiers for this call, so they override
+            # any same-named fields already present on application_data.
+            application_fields = application_data.dict()
+            application_fields.pop("bungalow_analysis_id", None)
+            application_fields.pop("lender_id", None)
             application_tracker = ApplicationTracker(
                 bungalow_analysis_id=bungalow_analysis_id,
                 lender_id=lender_id,
-                **application_data.dict(),
+                **application_fields,
             )
 
             session.add(application_tracker)
@@ -289,7 +305,7 @@ class LenderMatchingService:
                 ApplicationTracker.id == application_id
             )
             result = await session.execute(query)
-            application = result.first()
+            application = result.scalar_one_or_none()
 
             if not application:
                 raise ValueError(f"Application {application_id} not found")
@@ -460,7 +476,7 @@ class LenderMatchingService:
             # Get existing lender
             query = select(Lender).where(Lender.id == lender_id)
             result = await session.execute(query)
-            lender = result.first()
+            lender = result.scalar_one_or_none()
 
             if not lender:
                 raise ValueError(f"Lender {lender_id} not found")

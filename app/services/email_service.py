@@ -210,6 +210,46 @@ class EmailNotificationService:
         score = lot_with_score.latest_score
         zoning = lot_with_score.zoning_data[0] if lot_with_score.zoning_data else None
 
+        if score:
+            score_class = (
+                "score-high"
+                if score.total_score >= 80
+                else "score-medium" if score.total_score >= 60 else "score-low"
+            )
+            score_details_html = f"""<p class="{score_class}">
+                    Total Score: {score.total_score:.1f}/100
+                </p>
+                <p><strong>VA Loan Eligible:</strong> {'✅ Yes' if score.va_loan_eligible else '❌ No'}</p>
+                <p><strong>Tiny House Eligible:</strong> {'✅ Yes' if score.tiny_house_eligible else '❌ No'}</p>
+                <p><strong>Estimated Total Cost:</strong> ${score.estimated_total_cost:,}</p>"""
+
+            passed_html = "".join([f"<li>{check}</li>" for check in score.passed_checks])
+            failed_html = (
+                "<h4 class='failed'>❌ Failed Checks:</h4><ul>"
+                + "".join([f"<li>{check}</li>" for check in score.failed_checks])
+                + "</ul>"
+                if score.failed_checks
+                else ""
+            )
+            warnings_html = (
+                "<h4 class='warning'>⚠️ Warnings:</h4><ul>"
+                + "".join([f"<li>{warning}</li>" for warning in score.warnings])
+                + "</ul>"
+                if score.warnings
+                else ""
+            )
+            checks_html = f"""<h4 class="passed">✅ Passed Checks:</h4>
+                <ul>
+                    {passed_html}
+                </ul>
+
+                {failed_html}
+
+                {warnings_html}"""
+        else:
+            score_details_html = "<p>No score available yet.</p>"
+            checks_html = ""
+
         html = f"""
         <html>
         <head>
@@ -241,25 +281,13 @@ class EmailNotificationService:
 
             <div class="details">
                 <h3>Score Details</h3>
-                <p class="{'score-high' if score.total_score >= 80 else 'score-medium' if score.total_score >= 60 else 'score-low'}">
-                    Total Score: {score.total_score:.1f}/100
-                </p>
-                <p><strong>VA Loan Eligible:</strong> {'✅ Yes' if score.va_loan_eligible else '❌ No'}</p>
-                <p><strong>Tiny House Eligible:</strong> {'✅ Yes' if score.tiny_house_eligible else '❌ No'}</p>
-                <p><strong>Estimated Total Cost:</strong> ${score.estimated_total_cost:,}</p>
+                {score_details_html}
             </div>
 
             <div class="checks">
                 <h3>Evaluation Results</h3>
 
-                <h4 class="passed">✅ Passed Checks:</h4>
-                <ul>
-                    {''.join([f'<li>{check}</li>' for check in score.passed_checks])}
-                </ul>
-
-                {f'<h4 class="failed">❌ Failed Checks:</h4><ul>{"".join([f"<li>{check}</li>" for check in score.failed_checks])}</ul>' if score.failed_checks else ''}
-
-                {f'<h4 class="warning">⚠️ Warnings:</h4><ul>{"".join([f"<li>{warning}</li>" for warning in score.warnings])}</ul>' if score.warnings else ''}
+                {checks_html}
             </div>
 
             <div class="details">
@@ -282,15 +310,20 @@ class EmailNotificationService:
         score = lot_with_score.latest_score
         zoning = lot_with_score.zoning_data[0] if lot_with_score.zoning_data else None
 
-        text = f"""
-HIGH-SCORING LOT FOUND!
-
-Address: {lot_with_score.address}
-Price: ${lot_with_score.price:,}
-Size: {lot_with_score.acres:.2f} acres
-{f'Zoning: {zoning.zoning_district}' if zoning else ''}
-
-SCORE DETAILS:
+        if score:
+            failed_section = (
+                f"FAILED CHECKS:{chr(10)}"
+                + chr(10).join([f"• {check}" for check in score.failed_checks])
+                if score.failed_checks
+                else ""
+            )
+            warnings_section = (
+                f"WARNINGS:{chr(10)}"
+                + chr(10).join([f"• {warning}" for warning in score.warnings])
+                if score.warnings
+                else ""
+            )
+            score_section = f"""SCORE DETAILS:
 Total Score: {score.total_score:.1f}/100
 VA Loan Eligible: {'Yes' if score.va_loan_eligible else 'No'}
 Tiny House Eligible: {'Yes' if score.tiny_house_eligible else 'No'}
@@ -299,9 +332,21 @@ Estimated Total Cost: ${score.estimated_total_cost:,}
 PASSED CHECKS:
 {chr(10).join([f'• {check}' for check in score.passed_checks])}
 
-{f'FAILED CHECKS:{chr(10)}{chr(10).join([f"• {check}" for check in score.failed_checks])}' if score.failed_checks else ''}
+{failed_section}
 
-{f'WARNINGS:{chr(10)}{chr(10).join([f"• {warning}" for warning in score.warnings])}' if score.warnings else ''}
+{warnings_section}"""
+        else:
+            score_section = "SCORE DETAILS:\nNo score available yet."
+
+        text = f"""
+HIGH-SCORING LOT FOUND!
+
+Address: {lot_with_score.address}
+Price: ${lot_with_score.price:,}
+Size: {lot_with_score.acres:.2f} acres
+{f'Zoning: {zoning.zoning_district}' if zoning else ''}
+
+{score_section}
 
 Source: {lot_with_score.source_url}
 Found on: {lot_with_score.last_seen.strftime('%B %d, %Y at %I:%M %p')}

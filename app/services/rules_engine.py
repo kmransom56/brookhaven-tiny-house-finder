@@ -132,7 +132,7 @@ class TinyHouseRulesEngine:
             tiny_house_eligible = self._check_tiny_house_eligibility(
                 individual_scores, zoning_data
             )
-        elif has_valid_zoning and total_score >= 50:
+        elif has_valid_zoning and total_score >= 50 and len(failed_checks) == 0:
             status = ScoreStatus.PENDING
 
         return ScoringResult(

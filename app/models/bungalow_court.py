@@ -165,6 +165,15 @@ class LenderUpdate(SQLModel):
     max_loan_amount: Optional[int] = None
     interest_rate_range_low: Optional[float] = None
     interest_rate_range_high: Optional[float] = None
+    points_typical: Optional[float] = None
+    closing_cost_estimate: Optional[int] = None
+    service_areas: Optional[List[str]] = None
+    contact_info: Optional[Dict[str, str]] = None
+    requirements: Optional[Dict[str, Any]] = None
+    loan_programs: Optional[List[str]] = None
+    processing_time_days: Optional[int] = None
+    customer_rating: Optional[float] = Field(default=None, ge=0, le=5)
+    notes: Optional[str] = None
     active: Optional[bool] = None
 
 

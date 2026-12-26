@@ -1,6 +1,11 @@
 """
-test_unified_rei_system.py
-Automated test suite for the Unified REI Platform.
+verify_unified_rei_system.py
+Manual verification script for the Unified REI Platform -- NOT part of the
+pytest/CI suite. It asserts against hardcoded local paths under
+/media/keith/NVMe/... and a manually-generated unified database and deal
+memorandum PDF, none of which exist on a fresh checkout or in CI. Run it
+locally with `pytest scripts/verify_unified_rei_system.py` (or directly)
+after generating those artifacts on this machine.
 """
 
 import os

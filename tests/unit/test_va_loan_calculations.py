@@ -10,6 +10,7 @@ This test suite validates:
 """
 
 import pytest
+import pytest_asyncio
 import asyncio
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -42,13 +43,13 @@ def lender_service():
     return LenderMatchingService()
 
 
-@pytest.fixture
-def sample_bungalow_analysis(test_session, sample_lots):
+@pytest_asyncio.fixture
+async def sample_bungalow_analysis(async_test_session, sample_lots):
     """Create sample bungalow court analysis"""
     lot = sample_lots[0]
-    test_session.add(lot)
-    test_session.commit()
-    test_session.refresh(lot)
+    async_test_session.add(lot)
+    await async_test_session.commit()
+    await async_test_session.refresh(lot)
 
     analysis = BungalowCourtAnalysis(
         lot_id=lot.id,
@@ -77,9 +78,9 @@ def sample_bungalow_analysis(test_session, sample_lots):
         },
     )
 
-    test_session.add(analysis)
-    test_session.commit()
-    test_session.refresh(analysis)
+    async_test_session.add(analysis)
+    await async_test_session.commit()
+    await async_test_session.refresh(analysis)
 
     return analysis
 
@@ -122,13 +123,13 @@ def sample_financial_analysis():
     )
 
 
-@pytest.fixture
-def sample_single_unit_analysis(test_session, sample_lots):
+@pytest_asyncio.fixture
+async def sample_single_unit_analysis(async_test_session, sample_lots):
     """Create sample single tiny house analysis"""
     lot = sample_lots[1]
-    test_session.add(lot)
-    test_session.commit()
-    test_session.refresh(lot)
+    async_test_session.add(lot)
+    await async_test_session.commit()
+    await async_test_session.refresh(lot)
 
     analysis = BungalowCourtAnalysis(
         lot_id=lot.id,
@@ -153,9 +154,9 @@ def sample_single_unit_analysis(test_session, sample_lots):
         },
     )
 
-    test_session.add(analysis)
-    test_session.commit()
-    test_session.refresh(analysis)
+    async_test_session.add(analysis)
+    await async_test_session.commit()
+    await async_test_session.refresh(analysis)
 
     return analysis
 
@@ -193,16 +194,17 @@ def sample_single_unit_financial():
 class TestVALoanEligibilityCalculations:
     """Test VA loan eligibility calculations"""
 
+    @pytest.mark.asyncio
     async def test_single_unit_va_eligibility(
         self,
         lender_service,
-        test_session,
+        async_test_session,
         sample_single_unit_analysis,
         sample_single_unit_financial,
     ):
         """Test VA eligibility for single tiny house"""
         va_eligibility = await lender_service.calculate_va_loan_eligibility(
-            test_session, sample_single_unit_analysis, sample_single_unit_financial
+            async_test_session, sample_single_unit_analysis, sample_single_unit_financial
         )
 
         assert va_eligibility.eligible == True
@@ -219,16 +221,17 @@ class TestVALoanEligibilityCalculations:
         # Should have minimal restrictions for single unit
         assert len(va_eligibility.restrictions) <= 1
 
+    @pytest.mark.asyncio
     async def test_multi_unit_va_eligibility_within_limits(
         self,
         lender_service,
-        test_session,
+        async_test_session,
         sample_bungalow_analysis,
         sample_financial_analysis,
     ):
         """Test VA eligibility for 4-unit bungalow court (within VA limits)"""
         va_eligibility = await lender_service.calculate_va_loan_eligibility(
-            test_session, sample_bungalow_analysis, sample_financial_analysis
+            async_test_session, sample_bungalow_analysis, sample_financial_analysis
         )
 
         assert va_eligibility.eligible == True
@@ -252,8 +255,9 @@ class TestVALoanEligibilityCalculations:
         assert "4 units within VA limit" in factors_text
         assert "rental units" in factors_text.lower()
 
+    @pytest.mark.asyncio
     async def test_va_eligibility_exceeds_loan_limit(
-        self, lender_service, test_session, sample_bungalow_analysis
+        self, lender_service, async_test_session, sample_bungalow_analysis
     ):
         """Test VA eligibility when cost exceeds VA loan limit"""
         # Create expensive financial analysis that exceeds VA limits
@@ -281,7 +285,7 @@ class TestVALoanEligibilityCalculations:
         )
 
         va_eligibility = await lender_service.calculate_va_loan_eligibility(
-            test_session, sample_bungalow_analysis, expensive_analysis
+            async_test_session, sample_bungalow_analysis, expensive_analysis
         )
 
         assert va_eligibility.eligible == False
@@ -293,15 +297,16 @@ class TestVALoanEligibilityCalculations:
         # Loan amount should be capped at VA limit
         assert va_eligibility.loan_amount <= settings.va_max_eligibility
 
+    @pytest.mark.asyncio
     async def test_va_eligibility_too_many_units(
-        self, lender_service, test_session, sample_lots
+        self, lender_service, async_test_session, sample_lots
     ):
         """Test VA eligibility rejection for too many units (>4)"""
         # Create 5-unit development
         lot = sample_lots[0]
-        test_session.add(lot)
-        test_session.commit()
-        test_session.refresh(lot)
+        async_test_session.add(lot)
+        await async_test_session.commit()
+        await async_test_session.refresh(lot)
 
         analysis_5_units = BungalowCourtAnalysis(
             lot_id=lot.id,
@@ -321,9 +326,9 @@ class TestVALoanEligibilityCalculations:
             },
             zoning_compliance={"compliant": True},
         )
-        test_session.add(analysis_5_units)
-        test_session.commit()
-        test_session.refresh(analysis_5_units)
+        async_test_session.add(analysis_5_units)
+        await async_test_session.commit()
+        await async_test_session.refresh(analysis_5_units)
 
         financial_5_units = FinancialAnalysisResponse(
             total_development_cost=1056000,
@@ -343,7 +348,7 @@ class TestVALoanEligibilityCalculations:
         )
 
         va_eligibility = await lender_service.calculate_va_loan_eligibility(
-            test_session, analysis_5_units, financial_5_units
+            async_test_session, analysis_5_units, financial_5_units
         )
 
         assert va_eligibility.eligible == False
@@ -352,16 +357,17 @@ class TestVALoanEligibilityCalculations:
         restrictions_text = str(va_eligibility.restrictions)
         assert "4 units maximum" in restrictions_text
 
+    @pytest.mark.asyncio
     async def test_dti_calculation_with_rental_offset(
         self,
         lender_service,
-        test_session,
+        async_test_session,
         sample_bungalow_analysis,
         sample_financial_analysis,
     ):
         """Test debt-to-income calculation with rental income offset"""
         va_eligibility = await lender_service.calculate_va_loan_eligibility(
-            test_session, sample_bungalow_analysis, sample_financial_analysis
+            async_test_session, sample_bungalow_analysis, sample_financial_analysis
         )
 
         # Calculate expected values
@@ -382,16 +388,17 @@ class TestVALoanEligibilityCalculations:
         if va_eligibility.debt_to_income_ratio <= 0.41:
             assert "DTI ratio" not in restrictions_text
 
+    @pytest.mark.asyncio
     async def test_property_tax_and_insurance_estimates(
         self,
         lender_service,
-        test_session,
+        async_test_session,
         sample_bungalow_analysis,
         sample_financial_analysis,
     ):
         """Test property tax and insurance calculations"""
         va_eligibility = await lender_service.calculate_va_loan_eligibility(
-            test_session, sample_bungalow_analysis, sample_financial_analysis
+            async_test_session, sample_bungalow_analysis, sample_financial_analysis
         )
 
         total_cost = sample_financial_analysis.total_development_cost  # 920000
@@ -409,16 +416,17 @@ class TestVALoanEligibilityCalculations:
         assert va_eligibility.insurance_annual > 0
         assert va_eligibility.property_tax_annual > va_eligibility.insurance_annual
 
+    @pytest.mark.asyncio
     async def test_loan_to_value_calculation(
         self,
         lender_service,
-        test_session,
+        async_test_session,
         sample_bungalow_analysis,
         sample_financial_analysis,
     ):
         """Test loan-to-value ratio calculation"""
         va_eligibility = await lender_service.calculate_va_loan_eligibility(
-            test_session, sample_bungalow_analysis, sample_financial_analysis
+            async_test_session, sample_bungalow_analysis, sample_financial_analysis
         )
 
         loan_amount = va_eligibility.loan_amount  # 690000
@@ -435,7 +443,7 @@ class TestVALoanEligibilityCalculations:
 class TestLenderMatchingAlgorithms:
     """Test lender matching and scoring algorithms"""
 
-    def setup_test_lenders(self, test_session):
+    async def setup_test_lenders(self, async_test_session):
         """Set up diverse test lenders"""
         lenders = [
             # VA specialist with good rates
@@ -532,23 +540,24 @@ class TestLenderMatchingAlgorithms:
         ]
 
         for lender in lenders:
-            test_session.add(lender)
-        test_session.commit()
+            async_test_session.add(lender)
+        await async_test_session.commit()
 
         return lenders
 
+    @pytest.mark.asyncio
     async def test_lender_matching_scoring(
         self,
         lender_service,
-        test_session,
+        async_test_session,
         sample_bungalow_analysis,
         sample_financial_analysis,
     ):
         """Test lender matching and scoring algorithm"""
-        test_lenders = self.setup_test_lenders(test_session)
+        test_lenders = await self.setup_test_lenders(async_test_session)
 
         matches = await lender_service.find_matching_lenders(
-            test_session,
+            async_test_session,
             sample_bungalow_analysis,
             sample_financial_analysis,
             max_results=5,
@@ -577,18 +586,19 @@ class TestLenderMatchingAlgorithms:
         lender_names = [match.lender.name for match in matches]
         assert "Small Loan Specialists" not in lender_names
 
+    @pytest.mark.asyncio
     async def test_lender_disqualifying_factors(
         self,
         lender_service,
-        test_session,
+        async_test_session,
         sample_bungalow_analysis,
         sample_financial_analysis,
     ):
         """Test that disqualifying factors are properly identified"""
-        test_lenders = self.setup_test_lenders(test_session)
+        test_lenders = await self.setup_test_lenders(async_test_session)
 
         matches = await lender_service.find_matching_lenders(
-            test_session,
+            async_test_session,
             sample_bungalow_analysis,
             sample_financial_analysis,
             max_results=10,
@@ -608,18 +618,19 @@ class TestLenderMatchingAlgorithms:
             factors_text = " ".join(small_loan_match.disqualifying_factors)
             assert "above maximum" in factors_text
 
+    @pytest.mark.asyncio
     async def test_estimated_costs_and_rates(
         self,
         lender_service,
-        test_session,
+        async_test_session,
         sample_bungalow_analysis,
         sample_financial_analysis,
     ):
         """Test estimated rates and costs in matches"""
-        test_lenders = self.setup_test_lenders(test_session)
+        test_lenders = await self.setup_test_lenders(async_test_session)
 
         matches = await lender_service.find_matching_lenders(
-            test_session,
+            async_test_session,
             sample_bungalow_analysis,
             sample_financial_analysis,
             max_results=5,
@@ -648,18 +659,19 @@ class TestLenderMatchingAlgorithms:
                     match.estimated_closing_costs == match.lender.closing_cost_estimate
                 )
 
+    @pytest.mark.asyncio
     async def test_pre_qualification_likelihood(
         self,
         lender_service,
-        test_session,
+        async_test_session,
         sample_bungalow_analysis,
         sample_financial_analysis,
     ):
         """Test pre-qualification likelihood assessment"""
-        test_lenders = self.setup_test_lenders(test_session)
+        test_lenders = await self.setup_test_lenders(async_test_session)
 
         matches = await lender_service.find_matching_lenders(
-            test_session,
+            async_test_session,
             sample_bungalow_analysis,
             sample_financial_analysis,
             max_results=5,
@@ -681,8 +693,9 @@ class TestLenderMatchingAlgorithms:
 class TestApplicationTracking:
     """Test loan application tracking functionality"""
 
+    @pytest.mark.asyncio
     async def test_create_application_tracker(
-        self, lender_service, test_session, sample_bungalow_analysis
+        self, lender_service, async_test_session, sample_bungalow_analysis
     ):
         """Test creating application tracker"""
         # Create a test lender
@@ -692,9 +705,9 @@ class TestApplicationTracking:
             va_approved=True,
             active=True,
         )
-        test_session.add(lender)
-        test_session.commit()
-        test_session.refresh(lender)
+        async_test_session.add(lender)
+        await async_test_session.commit()
+        await async_test_session.refresh(lender)
 
         # Create application tracker
         from app.models.bungalow_court import ApplicationTrackerCreate
@@ -713,7 +726,7 @@ class TestApplicationTracking:
         )
 
         tracker = await lender_service.track_application(
-            test_session, sample_bungalow_analysis.id, lender.id, tracker_data
+            async_test_session, sample_bungalow_analysis.id, lender.id, tracker_data
         )
 
         assert tracker.id is not None
@@ -722,17 +735,18 @@ class TestApplicationTracking:
         assert len(tracker.required_documents) == 3
         assert tracker.notes == "Initial pre-qualification completed"
 
+    @pytest.mark.asyncio
     async def test_update_application_status(
-        self, lender_service, test_session, sample_bungalow_analysis
+        self, lender_service, async_test_session, sample_bungalow_analysis
     ):
         """Test updating application status"""
         # Create lender and initial tracker
         lender = Lender(
             name="Test Update Lender", lender_type=LenderType.CONVENTIONAL, active=True
         )
-        test_session.add(lender)
-        test_session.commit()
-        test_session.refresh(lender)
+        async_test_session.add(lender)
+        await async_test_session.commit()
+        await async_test_session.refresh(lender)
 
         from app.models.bungalow_court import (
             ApplicationTrackerCreate,
@@ -746,7 +760,7 @@ class TestApplicationTracking:
         )
 
         tracker = await lender_service.track_application(
-            test_session, sample_bungalow_analysis.id, lender.id, initial_data
+            async_test_session, sample_bungalow_analysis.id, lender.id, initial_data
         )
 
         # Update status
@@ -758,7 +772,7 @@ class TestApplicationTracking:
         )
 
         updated_tracker = await lender_service.update_application_status(
-            test_session, tracker.id, update_data
+            async_test_session, tracker.id, update_data
         )
 
         assert (
@@ -775,7 +789,8 @@ class TestApplicationTracking:
 class TestLenderDatabaseOperations:
     """Test lender database CRUD operations"""
 
-    async def test_search_lenders_with_filters(self, lender_service, test_session):
+    @pytest.mark.asyncio
+    async def test_search_lenders_with_filters(self, lender_service, async_test_session):
         """Test lender search with various filters"""
         # Create diverse lenders for filtering tests
         lenders = [
@@ -805,14 +820,14 @@ class TestLenderDatabaseOperations:
         ]
 
         for lender in lenders:
-            test_session.add(lender)
-        test_session.commit()
+            async_test_session.add(lender)
+        await async_test_session.commit()
 
         from app.models.bungalow_court import LenderSearchFilters
 
         # Test VA approved filter
         filters = LenderSearchFilters(va_approved=True, active_only=True)
-        results = await lender_service.search_lenders(test_session, filters)
+        results = await lender_service.search_lenders(async_test_session, filters)
 
         assert (
             len(results) == 1
@@ -821,20 +836,21 @@ class TestLenderDatabaseOperations:
 
         # Test specialization filter
         filters = LenderSearchFilters(specializes_tiny_homes=True)
-        results = await lender_service.search_lenders(test_session, filters)
+        results = await lender_service.search_lenders(async_test_session, filters)
 
         assert len(results) == 1
         assert results[0].name == "Credit Union"
 
         # Test rating filter
         filters = LenderSearchFilters(min_rating=4.2)
-        results = await lender_service.search_lenders(test_session, filters)
+        results = await lender_service.search_lenders(async_test_session, filters)
 
         assert len(results) == 1
         assert results[0].name == "VA Bank"
         assert results[0].customer_rating >= 4.2
 
-    async def test_add_and_update_lender(self, lender_service, test_session):
+    @pytest.mark.asyncio
+    async def test_add_and_update_lender(self, lender_service, async_test_session):
         """Test adding and updating lenders"""
         from app.models.bungalow_court import LenderCreate, LenderUpdate
 
@@ -849,7 +865,7 @@ class TestLenderDatabaseOperations:
             customer_rating=4.3,
         )
 
-        lender = await lender_service.add_lender(test_session, new_lender_data)
+        lender = await lender_service.add_lender(async_test_session, new_lender_data)
 
         assert lender.id is not None
         assert lender.name == "New Test Lender"
@@ -859,7 +875,7 @@ class TestLenderDatabaseOperations:
         update_data = LenderUpdate(customer_rating=4.6, max_loan_amount=1200000)
 
         updated_lender = await lender_service.update_lender(
-            test_session, lender.id, update_data
+            async_test_session, lender.id, update_data
         )
 
         assert updated_lender.customer_rating == 4.6
@@ -871,10 +887,11 @@ class TestLenderDatabaseOperations:
 class TestComplexVALoanScenarios:
     """Test complex VA loan scenarios and edge cases"""
 
+    @pytest.mark.asyncio
     async def test_va_loan_with_existing_entitlement(
         self,
         lender_service,
-        test_session,
+        async_test_session,
         sample_bungalow_analysis,
         sample_financial_analysis,
     ):
@@ -883,9 +900,9 @@ class TestComplexVALoanScenarios:
         modified_settings = Mock()
         modified_settings.va_max_eligibility = 300000  # Reduced available entitlement
 
-        with patch("app.core.config.settings", modified_settings):
+        with patch("app.services.lender_service.settings", modified_settings):
             va_eligibility = await lender_service.calculate_va_loan_eligibility(
-                test_session, sample_bungalow_analysis, sample_financial_analysis
+                async_test_session, sample_bungalow_analysis, sample_financial_analysis
             )
 
         # Should be ineligible due to insufficient remaining entitlement
@@ -895,8 +912,9 @@ class TestComplexVALoanScenarios:
         restrictions_text = str(va_eligibility.restrictions)
         assert "exceeds VA limit" in restrictions_text
 
+    @pytest.mark.asyncio
     async def test_va_loan_high_dti_scenario(
-        self, lender_service, test_session, sample_bungalow_analysis
+        self, lender_service, async_test_session, sample_bungalow_analysis
     ):
         """Test VA loan with high debt-to-income ratio"""
         # Create financial scenario with high payment relative to income
@@ -918,7 +936,7 @@ class TestComplexVALoanScenarios:
         )
 
         va_eligibility = await lender_service.calculate_va_loan_eligibility(
-            test_session, sample_bungalow_analysis, high_payment_analysis
+            async_test_session, sample_bungalow_analysis, high_payment_analysis
         )
 
         # Calculate effective payment after rental offset

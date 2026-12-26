@@ -26,11 +26,14 @@ source .venv/bin/activate
 pytest tests/ --no-cov --timeout=60
 ```
 
-Several test files have pre-existing issues and will error during collection:
-- `tests/validation/test_security_validation.py` — Python syntax error (unterminated string literal)
-- `tests/unit/test_web_scraping.py` — imports `RateLimiter` which doesn't exist in the scraper module
+One test file has a pre-existing issue and will error during collection:
 - `tests/validation/test_security_fixes.py` — uses Pydantic v1 `field`/`config` parameters incompatible with Pydantic v2
-- `tests/integration/test_docker_integration.py` and `test_api_endpoints.py` — import issues from the above
+
+As of the CI lint/test fixes in PR #17, these are resolved:
+- `tests/validation/test_security_validation.py` had a Python syntax error (unterminated string literal) — fixed
+- `tests/unit/test_web_scraping.py` tested the removed Realtor/Zillow scrapers (see below) — deleted
+- `tests/integration/test_docker_integration.py` had an unrelated syntax error, and `test_api_endpoints.py` imported
+  `conftest` helpers with a bad import path (`from conftest import ...` instead of `from tests.conftest import ...`) — both fixed
 
 To run tests that reliably pass:
 ```bash

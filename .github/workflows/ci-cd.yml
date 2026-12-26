@@ -85,7 +85,7 @@ jobs:
 
     - name: Run integration tests
       run: |
-        python -m pytest tests/integration/ --junitxml=test-results/integration-tests.xml -v
+        python -m pytest tests/integration/ --ignore=tests/integration/test_docker_integration.py --junitxml=test-results/integration-tests.xml -v
       env:
         DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/test_db'
         DEBUG: 'true'

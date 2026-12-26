@@ -11,11 +11,14 @@ This configuration provides:
 """
 
 import pytest
+import pytest_asyncio
 import asyncio
 import tempfile
 import os
 from unittest.mock import Mock, patch
 from sqlalchemy import create_engine
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy.pool import StaticPool
 from sqlmodel import SQLModel, Session
 from app.core.config import settings
 
@@ -61,7 +64,12 @@ def test_database_url():
 @pytest.fixture(scope="session")
 def test_engine(test_database_url):
     """Create test database engine"""
-    engine = create_engine(test_database_url, echo=False)
+    engine = create_engine(
+        test_database_url,
+        echo=False,
+        poolclass=StaticPool,
+        connect_args={"check_same_thread": False},
+    )
     SQLModel.metadata.create_all(engine)
     return engine
 
@@ -78,6 +86,35 @@ def test_session(test_engine):
     session.close()
     transaction.rollback()
     connection.close()
+
+
+@pytest.fixture(scope="session")
+def async_test_engine():
+    """Create an async test database engine for services that use AsyncSession"""
+    engine = create_async_engine(
+        "sqlite+aiosqlite:///:memory:",
+        echo=False,
+        poolclass=StaticPool,
+        connect_args={"check_same_thread": False},
+    )
+    return engine
+
+
+@pytest_asyncio.fixture
+async def async_test_session(async_test_engine):
+    """Create an async test database session with automatic rollback"""
+    async with async_test_engine.begin() as conn:
+        await conn.run_sync(SQLModel.metadata.create_all)
+
+    connection = await async_test_engine.connect()
+    transaction = await connection.begin()
+    session = AsyncSession(bind=connection, expire_on_commit=False)
+
+    yield session
+
+    await session.close()
+    await transaction.rollback()
+    await connection.close()
 
 
 # Configuration fixtures

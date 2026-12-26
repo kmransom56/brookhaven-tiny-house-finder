@@ -22,20 +22,28 @@ from main import app
 from app.core.database import get_session_dependency
 from app.models import Lot, LotScore, ZoningData, Lender, BungalowCourtAnalysis
 from app.services.arcgis_client import ZoningInfo
-from conftest import assert_valid_lot_score, assert_valid_zoning_info
+from tests.conftest import assert_valid_lot_score, assert_valid_zoning_info
 
 
 @pytest.fixture
-def client(test_session):
+def client(async_test_session):
     """Create test client with test database session"""
 
     def get_test_session():
-        return test_session
+        return async_test_session
 
     app.dependency_overrides[get_session_dependency] = get_test_session
 
-    with TestClient(app) as test_client:
-        yield test_client
+    # The real job scheduler binds an AsyncIOScheduler to the event loop
+    # active when it's first started. TestClient tears down its event loop
+    # on exit, so starting it again in a later test fails with "Event loop
+    # is closed". The background job scheduler isn't under test here, so
+    # stub it out for the lifespan handler's start()/stop() calls.
+    with patch("app.jobs.scheduler.job_scheduler.start"), patch(
+        "app.jobs.scheduler.job_scheduler.stop"
+    ):
+        with TestClient(app) as test_client:
+            yield test_client
 
     # Clear overrides after test
     app.dependency_overrides.clear()
@@ -71,7 +79,7 @@ class TestHealthEndpoints:
 
     def test_basic_health_check(self, client):
         """Test basic health endpoint"""
-        response = client.get("/health")
+        response = client.get("/api/v1/health")
 
         assert response.status_code == 200
         data = response.json()
@@ -84,7 +92,7 @@ class TestHealthEndpoints:
 
     def test_detailed_health_check(self, client):
         """Test detailed health endpoint"""
-        response = client.get("/health/detailed")
+        response = client.get("/api/v1/health/detailed")
 
         assert response.status_code in [200, 503]  # 503 if services degraded
         data = response.json()
@@ -99,7 +107,7 @@ class TestHealthEndpoints:
     def test_health_check_correlation_id(self, client):
         """Test that health checks include correlation ID"""
         headers = {"X-Correlation-ID": "test-correlation-123"}
-        response = client.get("/health", headers=headers)
+        response = client.get("/api/v1/health", headers=headers)
 
         assert response.status_code == 200
         data = response.json()
@@ -110,7 +118,7 @@ class TestHealthEndpoints:
         """Test health check when ArcGIS times out"""
         mock_arcgis.side_effect = asyncio.TimeoutError()
 
-        response = client.get("/health")
+        response = client.get("/api/v1/health")
         data = response.json()
 
         # Should handle timeout gracefully
@@ -122,7 +130,7 @@ class TestHealthEndpoints:
 class TestLotScoringEndpoints:
     """Test lot scoring API endpoints"""
 
-    @patch("app.services.arcgis_client.gis_client.get_zoning_by_address")
+    @patch("app.api.endpoints.gis_client.get_zoning_by_address")
     @patch("app.services.rules_engine.rules_engine.evaluate_lot")
     def test_score_lot_by_address_success(
         self, mock_evaluate, mock_zoning, client, sample_lot_data, mock_arcgis_client
@@ -156,7 +164,7 @@ class TestLotScoringEndpoints:
         mock_evaluate.return_value = mock_scoring_result
 
         # Make request
-        response = client.post("/lots/score-address", json=sample_lot_data)
+        response = client.post("/api/v1/lots/score-address", json=sample_lot_data)
 
         assert response.status_code == 200
         data = response.json()
@@ -233,10 +241,10 @@ class TestLotScoringEndpoints:
         ]
 
         for invalid_data in invalid_data_sets:
-            response = client.post("/lots/score-address", json=invalid_data)
+            response = client.post("/api/v1/lots/score-address", json=invalid_data)
             assert response.status_code == 422, f"Should reject: {invalid_data}"
 
-    @patch("app.services.arcgis_client.gis_client.get_zoning_by_coordinates")
+    @patch("app.api.endpoints.gis_client.get_zoning_by_coordinates")
     @patch("app.services.rules_engine.rules_engine.evaluate_lot")
     def test_score_lot_by_coordinates_success(
         self, mock_evaluate, mock_zoning, client, sample_coordinates, mock_arcgis_client
@@ -269,7 +277,7 @@ class TestLotScoringEndpoints:
         mock_scoring_result.estimated_build_cost = 150000
         mock_evaluate.return_value = mock_scoring_result
 
-        response = client.post("/lots/score-coordinates", json=sample_coordinates)
+        response = client.post("/api/v1/lots/score-coordinates", json=sample_coordinates)
 
         assert response.status_code == 200
         data = response.json()
@@ -312,7 +320,7 @@ class TestLotScoringEndpoints:
         ]
 
         for invalid_data in invalid_coordinates:
-            response = client.post("/lots/score-coordinates", json=invalid_data)
+            response = client.post("/api/v1/lots/score-coordinates", json=invalid_data)
             assert response.status_code == 422
 
 

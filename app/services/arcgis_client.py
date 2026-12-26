@@ -103,11 +103,6 @@ class BrookhavenGISClient:
         # Circuit breaker for resilience
         self.circuit_breaker = CircuitBreaker(failure_threshold=5, timeout=60)
 
-    @retry(
-        stop=stop_after_attempt(3),
-        wait=wait_exponential(multiplier=1, min=4, max=10),
-        retry=retry_if_exception_type((httpx.RequestError, httpx.HTTPStatusError)),
-    )
     async def get_zoning_by_coordinates(
         self, lat: float, lon: float
     ) -> Optional[ZoningInfo]:
@@ -119,8 +114,23 @@ class BrookhavenGISClient:
             lon: Longitude in WGS84 (EPSG:4326)
 
         Returns:
-            ZoningInfo object or None if not found
+            ZoningInfo object or None if the lookup fails or no data is found
         """
+        try:
+            return await self._get_zoning_by_coordinates_impl(lat, lon)
+        except Exception as e:
+            logger.error(f"Zoning lookup by coordinates failed after retries: {e}")
+            return None
+
+    @retry(
+        stop=stop_after_attempt(3),
+        wait=wait_exponential(multiplier=1, min=4, max=10),
+        retry=retry_if_exception_type((httpx.RequestError, httpx.HTTPStatusError)),
+    )
+    async def _get_zoning_by_coordinates_impl(
+        self, lat: float, lon: float
+    ) -> Optional[ZoningInfo]:
+        """Retrying implementation backing get_zoning_by_coordinates."""
         # Input validation and sanitization
         if not self._validate_coordinates(lat, lon):
             logger.error(f"Invalid coordinates provided: lat={lat}, lon={lon}")
@@ -280,7 +290,7 @@ class BrookhavenGISClient:
                 return None
 
             lat, lon = coords
-            return await self.get_zoning_by_coordinates(lat, lon)
+            return await self._get_zoning_by_coordinates_impl(lat, lon)
 
         except Exception as e:
             logger.error(f"Error querying zoning by address: {e}")

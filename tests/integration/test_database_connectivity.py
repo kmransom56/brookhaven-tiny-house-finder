@@ -11,6 +11,7 @@ This test suite validates:
 """
 
 import pytest
+import pytest_asyncio
 import asyncio
 import sqlite3
 import time
@@ -44,7 +45,7 @@ def temp_db_path():
     shutil.rmtree(temp_dir, ignore_errors=True)
 
 
-@pytest.fixture
+@pytest_asyncio.fixture
 async def isolated_db_session(temp_db_path):
     """Create isolated database session for testing"""
     from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
@@ -80,6 +81,7 @@ class TestDatabaseConnection:
         assert hasattr(db_mgr, "health_check")
         assert hasattr(db_mgr, "get_stats")
 
+    @pytest.mark.asyncio
     async def test_database_health_check(self):
         """Test database health check"""
         result = await db_manager.health_check()
@@ -90,6 +92,7 @@ class TestDatabaseConnection:
         # For test environment, should typically be healthy
         assert result == True
 
+    @pytest.mark.asyncio
     async def test_database_stats(self):
         """Test database statistics retrieval"""
         try:
@@ -112,17 +115,18 @@ class TestDatabaseConnection:
         session = get_session_dependency()
 
         assert session is not None
-        # Should be callable dependency
-        assert callable(session) or hasattr(session, "__next__")
+        # get_session_dependency is an async generator dependency
+        assert hasattr(session, "__anext__")
 
+    @pytest.mark.asyncio
     async def test_async_session_creation(self):
         """Test async session creation"""
         async with get_async_session() as session:
             assert session is not None
 
             # Test basic query
-            result = await session.exec(select(func.count()).select_from(Lot))
-            count = result.first()
+            result = await session.execute(select(func.count()).select_from(Lot))
+            count = result.scalar_one()
 
             assert isinstance(count, int)
             assert count >= 0
@@ -132,6 +136,7 @@ class TestDatabaseConnection:
 class TestDatabaseTransactions:
     """Test database transaction handling"""
 
+    @pytest.mark.asyncio
     async def test_successful_transaction(self, isolated_db_session):
         """Test successful transaction commit"""
         session = isolated_db_session
@@ -153,12 +158,13 @@ class TestDatabaseTransactions:
 
         # Verify data persisted
         query = select(Lot).where(Lot.id == lot.id)
-        result = await session.exec(query)
-        retrieved_lot = result.first()
+        result = await session.execute(query)
+        retrieved_lot = result.scalars().first()
 
         assert retrieved_lot is not None
         assert retrieved_lot.address == "123 Transaction Test St"
 
+    @pytest.mark.asyncio
     async def test_transaction_rollback(self, isolated_db_session):
         """Test transaction rollback on error"""
         session = isolated_db_session
@@ -194,11 +200,12 @@ class TestDatabaseTransactions:
 
             # Verify rollback - no lots should exist
             query = select(func.count()).select_from(Lot)
-            result = await session.exec(query)
-            count = result.first()
+            result = await session.execute(query)
+            count = result.scalar()
 
             assert count == 0, "Transaction should have been rolled back"
 
+    @pytest.mark.asyncio
     async def test_nested_transaction_behavior(self, isolated_db_session):
         """Test nested transaction or savepoint behavior"""
         session = isolated_db_session
@@ -240,12 +247,13 @@ class TestDatabaseTransactions:
 
         # Verify only first lot exists
         query = select(Lot)
-        result = await session.exec(query)
-        lots = result.all()
+        result = await session.execute(query)
+        lots = result.scalars().all()
 
         assert len(lots) == 1
         assert lots[0].address == "123 Nested Outer St"
 
+    @pytest.mark.asyncio
     async def test_concurrent_transaction_isolation(self, temp_db_path):
         """Test transaction isolation between concurrent sessions"""
         from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
@@ -288,14 +296,14 @@ class TestDatabaseTransactions:
                 await asyncio.sleep(0.05)  # Start after transaction_1 begins
 
                 query = select(func.count()).select_from(Lot)
-                result = await session2.exec(query)
-                count_during = result.first()
+                result = await session2.execute(query)
+                count_during = result.scalar()
 
                 # Wait for transaction_1 to complete
                 await asyncio.sleep(0.1)
 
-                result = await session2.exec(query)
-                count_after = result.first()
+                result = await session2.execute(query)
+                count_after = result.scalar()
 
                 return count_during, count_after
 
@@ -317,6 +325,7 @@ class TestDatabaseTransactions:
 class TestConcurrentDatabaseAccess:
     """Test concurrent database access scenarios"""
 
+    @pytest.mark.asyncio
     async def test_concurrent_reads(self, isolated_db_session):
         """Test multiple concurrent read operations"""
         session = isolated_db_session
@@ -336,11 +345,18 @@ class TestConcurrentDatabaseAccess:
 
         await session.commit()
 
+        # A single AsyncSession can't run concurrent operations, so each
+        # read task gets its own session bound to the same engine.
+        from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+        session_maker = async_sessionmaker(session.bind, expire_on_commit=False)
+
         async def read_operation(offset: int):
             """Simulate read operation"""
-            query = select(Lot).offset(offset).limit(3)
-            result = await session.exec(query)
-            return result.all()
+            async with session_maker() as task_session:
+                query = select(Lot).offset(offset).limit(3)
+                result = await task_session.execute(query)
+                return result.scalars().all()
 
         # Run multiple concurrent reads
         tasks = [read_operation(i) for i in range(0, 10, 2)]
@@ -352,6 +368,7 @@ class TestConcurrentDatabaseAccess:
             assert isinstance(result, list)
             assert len(result) <= 3
 
+    @pytest.mark.asyncio
     async def test_concurrent_writes(self, temp_db_path):
         """Test concurrent write operations"""
         from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
@@ -414,12 +431,13 @@ class TestConcurrentDatabaseAccess:
         # Verify final state
         async with session_maker() as session:
             query = select(func.count()).select_from(Lot)
-            result = await session.exec(query)
-            final_count = result.first()
+            result = await session.execute(query)
+            final_count = result.scalar()
             assert final_count == total_records
 
         await engine.dispose()
 
+    @pytest.mark.asyncio
     async def test_read_write_concurrency(self, temp_db_path):
         """Test concurrent reads and writes"""
         from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
@@ -457,8 +475,8 @@ class TestConcurrentDatabaseAccess:
             async with session_maker() as session:
                 for _ in range(10):
                     query = select(func.count()).select_from(Lot)
-                    result = await session.exec(query)
-                    count = result.first()
+                    result = await session.execute(query)
+                    count = result.scalar()
                     reads += 1
                     await asyncio.sleep(0.01)  # Small delay
             return f"reads_completed_{reads}"
@@ -506,6 +524,7 @@ class TestConcurrentDatabaseAccess:
 class TestDatabasePerformance:
     """Test database performance characteristics"""
 
+    @pytest.mark.asyncio
     async def test_bulk_insert_performance(self, isolated_db_session):
         """Test bulk insert performance"""
         session = isolated_db_session
@@ -539,20 +558,21 @@ class TestDatabasePerformance:
 
         # Verify all records were inserted
         query = select(func.count()).select_from(Lot)
-        result = await session.exec(query)
-        count = result.first()
+        result = await session.execute(query)
+        count = result.scalar()
         assert count == batch_size
 
         # Test query performance
         start_time = time.time()
         query = select(Lot).where(Lot.price > 151000).limit(50)
-        result = await session.exec(query)
-        query_results = result.all()
+        result = await session.execute(query)
+        query_results = result.scalars().all()
         query_time = time.time() - start_time
 
         assert query_time < 1.0, f"Query took {query_time:.2f} seconds, too slow"
         assert len(query_results) > 0
 
+    @pytest.mark.asyncio
     async def test_complex_query_performance(self, isolated_db_session):
         """Test performance of complex queries with joins"""
         session = isolated_db_session
@@ -611,7 +631,7 @@ class TestDatabasePerformance:
             .limit(10)
         )
 
-        result = await session.exec(query)
+        result = await session.execute(query)
         query_results = result.all()
         query_time = time.time() - start_time
 
@@ -624,17 +644,18 @@ class TestDatabasePerformance:
         scores = [row.total_score for row in query_results]
         assert scores == sorted(scores, reverse=True)
 
+    @pytest.mark.asyncio
     async def test_connection_pool_behavior(self, temp_db_path):
         """Test connection pooling performance"""
         from sqlalchemy.ext.asyncio import create_async_engine
 
-        # Create engine with specific pool settings
+        # Use the default pool (NullPool for aiosqlite), matching how
+        # app/core/database.py configures SQLite engines in production --
+        # QueuePool's pool_size/max_overflow don't apply to SQLite and
+        # aiosqlite's own connection handling already serializes access
+        # per-connection.
         engine = create_async_engine(
             temp_db_path.replace("sqlite://", "sqlite+aiosqlite://"),
-            pool_size=5,
-            max_overflow=10,
-            pool_timeout=30,
-            pool_recycle=3600,
         )
 
         async def connection_task(task_id: int):
@@ -643,7 +664,7 @@ class TestDatabasePerformance:
 
             async with engine.begin() as conn:
                 # Simple query to test connection
-                result = await conn.exec(text("SELECT 1"))
+                result = await conn.execute(text("SELECT 1"))
                 value = result.scalar()
 
             connection_time = time.time() - start_time
@@ -652,7 +673,7 @@ class TestDatabasePerformance:
         # Run many concurrent connection tasks
         tasks = [connection_task(i) for i in range(20)]
         start_time = time.time()
-        results = await asyncio.gather(*tasks)
+        results = await asyncio.wait_for(asyncio.gather(*tasks), timeout=15)
         total_time = time.time() - start_time
 
         # All tasks should complete successfully
@@ -675,6 +696,7 @@ class TestDatabasePerformance:
 class TestDatabaseErrorHandling:
     """Test database error handling scenarios"""
 
+    @pytest.mark.asyncio
     async def test_connection_failure_handling(self):
         """Test handling of connection failures"""
         # Create engine with invalid database path
@@ -686,11 +708,12 @@ class TestDatabaseErrorHandling:
 
         with pytest.raises((OperationalError, OSError)):
             async with invalid_engine.begin() as conn:
-                await conn.exec(text("SELECT 1"))
+                await conn.execute(text("SELECT 1"))
 
         # Engine should handle disposal gracefully
         await invalid_engine.dispose()
 
+    @pytest.mark.asyncio
     async def test_constraint_violation_handling(self, isolated_db_session):
         """Test constraint violation error handling"""
         session = isolated_db_session
@@ -724,10 +747,11 @@ class TestDatabaseErrorHandling:
 
             # Verify first record still exists
             query = select(Lot).where(Lot.address == "123 Unique Test St")
-            result = await session.exec(query)
-            existing_lot = result.first()
+            result = await session.execute(query)
+            existing_lot = result.scalars().first()
             assert existing_lot is not None
 
+    @pytest.mark.asyncio
     async def test_database_lock_timeout(self, temp_db_path):
         """Test handling of database locks and timeouts"""
         from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession

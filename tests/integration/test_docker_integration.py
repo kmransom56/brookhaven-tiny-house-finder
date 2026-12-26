@@ -325,9 +325,9 @@ class TestDatabaseIntegration:
         """Test that database migrations completed successfully"""
         # Execute SQL query in container to check tables exist
         exec_result = test_container.exec_run(
-            "python -c "import sqlite3; conn = sqlite3.connect('/app/test_data/test_brookhaven.db'); "
-            "tables = conn.execute(\"SELECT name FROM sqlite_master WHERE type='table'\").fetchall(); "
-            "print([t[0] for t in tables])""
+            'python -c "import sqlite3; conn = sqlite3.connect(\'/app/test_data/test_brookhaven.db\'); '
+            'tables = conn.execute(\\"SELECT name FROM sqlite_master WHERE type=\'table\'\\").fetchall(); '
+            'print([t[0] for t in tables])"'
         )
         
         assert exec_result.exit_code == 0
