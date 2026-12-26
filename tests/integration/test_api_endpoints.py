@@ -43,6 +43,11 @@ def client(async_test_session):
         "app.jobs.scheduler.job_scheduler.stop"
     ):
         with TestClient(app) as test_client:
+            # The rate limiter's in-memory storage is a process-wide
+            # singleton shared across every test file that imports `app`.
+            # Reset it so earlier tests' requests (including their hourly
+            # bucket) can't exhaust this test's limit.
+            app.state.limiter.reset()
             yield test_client
 
     # Clear overrides after test
@@ -277,7 +282,9 @@ class TestLotScoringEndpoints:
         mock_scoring_result.estimated_build_cost = 150000
         mock_evaluate.return_value = mock_scoring_result
 
-        response = client.post("/api/v1/lots/score-coordinates", json=sample_coordinates)
+        response = client.post(
+            "/api/v1/lots/score-coordinates", json=sample_coordinates
+        )
 
         assert response.status_code == 200
         data = response.json()

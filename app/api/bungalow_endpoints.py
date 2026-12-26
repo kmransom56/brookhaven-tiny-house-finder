@@ -294,7 +294,7 @@ async def analyze_lot_for_bungalow_court(
         )
 
         lot_result = await session.execute(lot_query)
-        lot = lot_result.first()
+        lot = lot_result.scalars().first()
 
         if not lot:
             raise HTTPException(status_code=404, detail="Lot not found")
@@ -491,7 +491,7 @@ async def get_bungalow_analysis(
         )
 
         result = await session.execute(query)
-        analysis = result.first()
+        analysis = result.scalars().first()
 
         if not analysis:
             raise HTTPException(status_code=404, detail="Analysis not found")
@@ -571,7 +571,7 @@ async def check_zoning_compliance(
         )
 
         lot_result = await session.execute(lot_query)
-        lot = lot_result.first()
+        lot = lot_result.scalars().first()
 
         if not lot:
             raise HTTPException(status_code=404, detail="Lot not found")
@@ -857,6 +857,8 @@ async def track_application(
 
         return ApplicationTrackerRead(**application.dict())
 
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
     except Exception as e:
         logger.error(
             f"Error tracking application: {e}", extra={"correlation_id": correlation_id}
@@ -960,7 +962,7 @@ async def get_enhanced_lot_view(
         )
 
         result = await session.execute(lot_query)
-        lot = result.first()
+        lot = result.scalars().first()
 
         if not lot:
             raise HTTPException(status_code=404, detail="Lot not found")

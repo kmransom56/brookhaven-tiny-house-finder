@@ -202,6 +202,13 @@ class TinyHouseRulesEngine:
 
         min_size = settings.minimum_lot_size_sqft
 
+        # A zoning district's own minimum lot size (when ArcGIS returns one)
+        # is more authoritative than the app-wide default and can be
+        # stricter -- e.g. a lot that meets the generic minimum but is
+        # still smaller than what its specific district requires.
+        if zoning_data and zoning_data.minimum_lot_size:
+            min_size = max(min_size, zoning_data.minimum_lot_size)
+
         if lot_area_sqft >= min_size:
             # Better score for appropriately sized lots (not too big, not too small)
             if lot_area_sqft <= min_size * 2:
@@ -227,6 +234,14 @@ class TinyHouseRulesEngine:
         self, lot: Lot, zoning_data: Optional[ZoningData]
     ) -> RuleResult:
         """Check if total project cost fits within VA loan limits"""
+        if lot.price <= 0:
+            return RuleResult(
+                passed=False,
+                score=0.0,
+                message=f"Lot price ${lot.price:,} is not a valid positive price",
+                category="budget",
+            )
+
         estimated_build_cost = (
             settings.target_house_size_sqft * settings.estimated_build_cost_per_sqft
         )

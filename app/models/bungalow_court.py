@@ -6,6 +6,7 @@ from datetime import datetime
 from enum import Enum
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
+from pydantic import field_validator
 from sqlalchemy import JSON, Column
 from sqlmodel import Field, Relationship, SQLModel
 
@@ -175,6 +176,32 @@ class LenderUpdate(SQLModel):
     customer_rating: Optional[float] = Field(default=None, ge=0, le=5)
     notes: Optional[str] = None
     active: Optional[bool] = None
+
+    @field_validator(
+        "service_areas",
+        "contact_info",
+        "requirements",
+        "loan_programs",
+        mode="before",
+    )
+    @classmethod
+    def _reject_explicit_null(cls, v, info):
+        """
+        LenderBase/LenderRead declare these fields as non-nullable
+        collections. update_lender() applies this model with
+        exclude_unset=True, so omitting a field leaves the stored value
+        unchanged -- but an explicit `null` in the request body still
+        counts as "set" and would otherwise be written straight into the
+        DB, producing a Lender row that later fails LenderRead validation
+        (HTTP 500 on any search that includes it). Reject explicit null
+        here; send an empty list/object to clear the field instead.
+        """
+        if v is None:
+            raise ValueError(
+                f"{info.field_name} cannot be explicitly set to null; "
+                "omit it to leave unchanged, or send an empty list/object to clear it"
+            )
+        return v
 
 
 class Lender(LenderBase, table=True):

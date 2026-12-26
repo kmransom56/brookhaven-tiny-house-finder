@@ -89,6 +89,12 @@ class AsyncRateLimiter:
                 wait_time = oldest_request + self.delay - now
                 if wait_time > 0:
                     await asyncio.sleep(wait_time)
+                    # Record when the request actually proceeds, not when
+                    # wait() was first called -- otherwise the recorded
+                    # timestamp is already `delay` seconds stale and the
+                    # next call's window excludes it, letting requests
+                    # through roughly twice as fast as `delay` intends.
+                    now = time.time()
 
             # Record this request
             self.last_requests.append(now)

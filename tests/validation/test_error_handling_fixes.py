@@ -13,10 +13,11 @@ import pytest
 import asyncio
 import time
 import httpx
-from unittest.mock import Mock, patch, AsyncMock, side_effect
+from unittest.mock import Mock, patch, AsyncMock
+from sqlalchemy import text
 from tenacity import RetryError
 from app.services.arcgis_client import BrookhavenGISClient, CircuitBreaker
-from app.scrapers.listings_scraper import ScrapingCircuitBreaker, RealtorScraper
+from app.scrapers.listings_scraper import ScrapingCircuitBreaker, BaseScraper
 from app.jobs.scheduler import JobScheduler
 from app.core.database import get_async_session
 from fastapi.testclient import TestClient
@@ -119,7 +120,7 @@ class TestCircuitBreakerPattern:
         assert cb.can_proceed() is False
 
         # Test with actual scraper
-        scraper = RealtorScraper()
+        scraper = BaseScraper(platform_name="test", base_url="https://test.com")
         scraper.circuit_breaker = cb  # Use our test circuit breaker
 
         with patch.object(scraper, "_make_request") as mock_request:
@@ -177,8 +178,9 @@ class TestRetryLogicWithExponentialBackoff:
             zoning_info = await gis_client.get_zoning_by_coordinates(33.8651, -84.3365)
             elapsed_time = time.time() - start_time
 
-            # Should have made 3 attempts
-            assert call_count == 3
+            # 2 failed zoning-query attempts + 1 successful one, plus the
+            # follow-up overlay-district query made once zoning succeeds.
+            assert call_count == 4
 
             # Should have taken time due to exponential backoff
             # First retry after ~4s, second after ~8s, so total > 4s
@@ -205,9 +207,12 @@ class TestRetryLogicWithExponentialBackoff:
                 always_failing_request
             )
 
-            # Should eventually give up and raise error
+            # Should eventually give up and raise error. The public
+            # get_zoning_by_coordinates() swallows exceptions and returns
+            # None (its documented contract for callers), so exercise the
+            # retrying implementation directly to observe the raw error.
             with pytest.raises(httpx.RequestError):
-                await gis_client.get_zoning_by_coordinates(33.8651, -84.3365)
+                await gis_client._get_zoning_by_coordinates_impl(33.8651, -84.3365)
 
             # Should have made 3 attempts (configured in @retry decorator)
             assert call_count == 3
@@ -220,9 +225,14 @@ class TestRetryLogicWithExponentialBackoff:
 
         call_times = []
 
+        # multiplier=1, max=1.0 would hit the ceiling on the very first
+        # retry (1 * 2**0 == 1.0), making the first and second delays equal
+        # (flaky: whichever way sub-millisecond scheduling noise breaks the
+        # tie) instead of exponentially increasing. Use values that keep
+        # both delays below the ceiling.
         @retry(
             stop=stop_after_attempt(3),
-            wait=wait_exponential(multiplier=1, min=0.1, max=1.0),
+            wait=wait_exponential(multiplier=0.3, min=0.1, max=10.0),
         )
         async def test_function():
             call_times.append(time.time())
@@ -274,9 +284,11 @@ class TestRetryLogicWithExponentialBackoff:
                 mock_request_with_different_errors
             )
 
-            # Should retry network and HTTP errors but not ValueError
+            # Should retry network and HTTP errors but not ValueError. Use
+            # the retrying implementation directly since the public
+            # get_zoning_by_coordinates() swallows all exceptions.
             with pytest.raises(ValueError):  # Should get ValueError, not network error
-                await gis_client.get_zoning_by_coordinates(33.8651, -84.3365)
+                await gis_client._get_zoning_by_coordinates_impl(33.8651, -84.3365)
 
             # Should have made attempts for retryable errors, then failed on ValueError
             assert call_count == 3
@@ -325,10 +337,13 @@ class TestSpecificExceptionHandling:
 
     def test_api_endpoint_exception_handling(self):
         """Test API endpoint exception handling"""
-        with TestClient(app) as client:
+        with patch("app.jobs.scheduler.job_scheduler.start"), patch(
+            "app.jobs.scheduler.job_scheduler.stop"
+        ), TestClient(app) as client:
+            app.state.limiter.reset()
             # Test validation error handling
             response = client.post(
-                "/api/v1/score/address",
+                "/api/v1/lots/score-address",
                 json={"address": "invalid", "price": "not a number"},
             )
 
@@ -361,11 +376,15 @@ class TestSpecificExceptionHandling:
         ]
 
         for exception in exceptions_to_test:
+            # daily_scraping_job calls listing_pipeline.run_pipeline(), which
+            # calls scraping_service.scrape_all_normalized() via the name
+            # app.services.listing_pipeline bound at import time (patching
+            # app.scrapers.listings_scraper.scraping_service directly would
+            # not affect that already-bound reference).
             with patch(
-                "app.scrapers.listings_scraper.scraping_service"
-            ) as mock_scraping:
-                mock_scraping.scrape_all_platforms.side_effect = exception
-
+                "app.services.listing_pipeline.scraping_service.scrape_all_normalized",
+                new=AsyncMock(side_effect=exception),
+            ):
                 # Job should handle exceptions gracefully and not crash
                 try:
                     await scheduler.daily_scraping_job(correlation_id="test-exception")
@@ -415,7 +434,10 @@ class TestCorrelationIDTracing:
 
     def test_correlation_id_generation(self):
         """Test correlation ID generation in requests"""
-        with TestClient(app) as client:
+        with patch("app.jobs.scheduler.job_scheduler.start"), patch(
+            "app.jobs.scheduler.job_scheduler.stop"
+        ), TestClient(app) as client:
+            app.state.limiter.reset()
             # Test request without correlation ID
             response = client.get("/")
 
@@ -434,7 +456,10 @@ class TestCorrelationIDTracing:
 
     def test_correlation_id_propagation(self):
         """Test correlation ID propagation in requests"""
-        with TestClient(app) as client:
+        with patch("app.jobs.scheduler.job_scheduler.start"), patch(
+            "app.jobs.scheduler.job_scheduler.stop"
+        ), TestClient(app) as client:
+            app.state.limiter.reset()
             test_correlation_id = "test-correlation-12345"
 
             # Send request with correlation ID
@@ -448,7 +473,10 @@ class TestCorrelationIDTracing:
 
     def test_correlation_id_in_error_responses(self):
         """Test correlation ID inclusion in error responses"""
-        with TestClient(app) as client:
+        with patch("app.jobs.scheduler.job_scheduler.start"), patch(
+            "app.jobs.scheduler.job_scheduler.stop"
+        ), TestClient(app) as client:
+            app.state.limiter.reset()
             test_correlation_id = "error-test-correlation"
 
             # Make request that will cause error
@@ -470,9 +498,10 @@ class TestCorrelationIDTracing:
         scheduler = JobScheduler()
         test_correlation_id = "job-test-correlation"
 
-        with patch("app.scrapers.listings_scraper.scraping_service") as mock_scraping:
-            mock_scraping.scrape_all_platforms.return_value = []
-
+        with patch(
+            "app.services.listing_pipeline.scraping_service.scrape_all_normalized",
+            new=AsyncMock(return_value=[]),
+        ):
             # Run job with correlation ID
             await scheduler.daily_scraping_job(correlation_id=test_correlation_id)
 
@@ -551,9 +580,10 @@ class TestTimeoutHandling:
             await asyncio.sleep(10.0)  # Very slow scraping
             return []
 
-        with patch("app.scrapers.listings_scraper.scraping_service") as mock_scraping:
-            mock_scraping.scrape_all_platforms = slow_scraping
-
+        with patch(
+            "app.services.listing_pipeline.scraping_service.scrape_all_normalized",
+            new=AsyncMock(side_effect=slow_scraping),
+        ):
             # Job should handle timeouts gracefully
             start_time = time.time()
 
@@ -575,9 +605,9 @@ class TestTimeoutHandling:
     async def test_http_client_timeout_configuration(self):
         """Test HTTP client timeout configuration"""
 
-        from app.scrapers.listings_scraper import RealtorScraper
+        from app.scrapers.listings_scraper import BaseScraper
 
-        scraper = RealtorScraper()
+        scraper = BaseScraper(platform_name="test", base_url="https://test.com")
 
         # Check that HTTP client has timeout configured
         async with scraper.get_session() as session:
@@ -600,7 +630,7 @@ class TestTimeoutHandling:
             async with get_async_session() as session:
                 # Simulate slow query with timeout
                 result = await asyncio.wait_for(
-                    session.exec(text("SELECT 1")),  # Simple query, should be fast
+                    session.execute(text("SELECT 1")),  # Simple query, should be fast
                     timeout=5.0,
                 )
                 assert result.first() == (1,)
@@ -676,7 +706,10 @@ async def test_comprehensive_error_handling_validation():
             error_handling_checks["specific_exceptions_handled"] = True
 
         # Test correlation ID
-        with TestClient(app) as client:
+        with patch("app.jobs.scheduler.job_scheduler.start"), patch(
+            "app.jobs.scheduler.job_scheduler.stop"
+        ), TestClient(app) as client:
+            app.state.limiter.reset()
             response = client.get("/")
             correlation_id = response.headers.get("X-Correlation-ID")
             assert correlation_id is not None

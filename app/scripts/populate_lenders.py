@@ -205,7 +205,7 @@ async def populate_sample_lenders():
                     Lender.name == lender_data["name"]
                 )
                 result = await session.execute(existing_query)
-                existing_lender = result.first()
+                existing_lender = result.scalars().first()
 
                 if existing_lender:
                     logger.info(

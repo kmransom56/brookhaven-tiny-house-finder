@@ -140,7 +140,10 @@ class TestLotScoringWorkflow:
                 notification_service, "_send_email", return_value=True
             ) as mock_send:
 
-                # Create lot with score for notification
+                # Create lot with score for notification. lot's attributes
+                # were expired by the commit()s above, and dict() doesn't
+                # trigger a reload the way direct attribute access does.
+                test_session.refresh(lot)
                 from app.models import LotWithScore
 
                 lot_with_score = LotWithScore(
@@ -474,7 +477,7 @@ class TestEmailNotificationIntegration:
             )
 
             lot_with_score = LotWithScore(
-                **excellent_lot.dict(),
+                **{**excellent_lot.dict(), "id": 1},
                 latest_score=lot_score,
                 zoning_data=[excellent_zoning],
             )
@@ -826,7 +829,7 @@ class TestErrorRecoveryIntegration:
         )
 
         lot_with_score = LotWithScore(
-            **excellent_lot.dict(), latest_score=high_score, zoning_data=[]
+            **{**excellent_lot.dict(), "id": 1}, latest_score=high_score, zoning_data=[]
         )
 
         # Test notification failure

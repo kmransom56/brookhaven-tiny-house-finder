@@ -524,7 +524,7 @@ class JobScheduler:
                 ZoningData.lot_id == lot.id
             )
             result = await session.execute(existing_zoning_query)
-            existing_zoning = result.first()
+            existing_zoning = result.scalars().first()
 
             if not existing_zoning:
                 # Get zoning data from ArcGIS with timeout

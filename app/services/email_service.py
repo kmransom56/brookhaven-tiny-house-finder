@@ -214,7 +214,9 @@ class EmailNotificationService:
             score_class = (
                 "score-high"
                 if score.total_score >= 80
-                else "score-medium" if score.total_score >= 60 else "score-low"
+                else "score-medium"
+                if score.total_score >= 60
+                else "score-low"
             )
             score_details_html = f"""<p class="{score_class}">
                     Total Score: {score.total_score:.1f}/100
@@ -223,7 +225,9 @@ class EmailNotificationService:
                 <p><strong>Tiny House Eligible:</strong> {'✅ Yes' if score.tiny_house_eligible else '❌ No'}</p>
                 <p><strong>Estimated Total Cost:</strong> ${score.estimated_total_cost:,}</p>"""
 
-            passed_html = "".join([f"<li>{check}</li>" for check in score.passed_checks])
+            passed_html = "".join(
+                [f"<li>{check}</li>" for check in score.passed_checks]
+            )
             failed_html = (
                 "<h4 class='failed'>❌ Failed Checks:</h4><ul>"
                 + "".join([f"<li>{check}</li>" for check in score.failed_checks])

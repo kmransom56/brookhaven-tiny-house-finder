@@ -195,7 +195,11 @@ class LenderMatchingService:
             # use its recommended loan amount as-is; one that exceeds it falls
             # back to the base single-unit VA limit as the most it could still
             # borrow under VA financing.
-            loan_cap = max_va_amount if total_cost <= max_va_amount else settings.va_max_eligibility
+            loan_cap = (
+                max_va_amount
+                if total_cost <= max_va_amount
+                else settings.va_max_eligibility
+            )
             loan_amount = min(financial_analysis.recommended_loan_amount, loan_cap)
             ltv_ratio = loan_amount / total_cost if total_cost > 0 else 0
 
@@ -257,6 +261,26 @@ class LenderMatchingService:
             Application tracker record
         """
         try:
+            # The SQLite engine doesn't enforce foreign keys by default, so
+            # a bad bungalow_analysis_id/lender_id would otherwise be saved
+            # silently and the application would never show up under its
+            # intended analysis. Validate both references exist first.
+            analysis_result = await session.execute(
+                select(BungalowCourtAnalysis.id).where(
+                    BungalowCourtAnalysis.id == bungalow_analysis_id
+                )
+            )
+            if analysis_result.scalar_one_or_none() is None:
+                raise ValueError(
+                    f"Bungalow court analysis {bungalow_analysis_id} not found"
+                )
+
+            lender_result = await session.execute(
+                select(Lender.id).where(Lender.id == lender_id)
+            )
+            if lender_result.scalar_one_or_none() is None:
+                raise ValueError(f"Lender {lender_id} not found")
+
             # Create application tracker. bungalow_analysis_id/lender_id are
             # the authoritative identifiers for this call, so they override
             # any same-named fields already present on application_data.
