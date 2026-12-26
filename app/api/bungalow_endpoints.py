@@ -2,60 +2,44 @@
 Enhanced API endpoints for bungalow court development analysis and lender matching
 """
 
-from fastapi import (
-    APIRouter,
-    Depends,
-    HTTPException,
-    Query,
-    BackgroundTasks,
-    Request,
-    Path,
-)
-from fastapi.responses import JSONResponse
+import asyncio
+import logging
+from typing import List, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
-from sqlmodel import select, and_, desc, func
-from typing import List, Optional, Dict
-import logging
-from datetime import datetime, timedelta
-import time
-import asyncio
+from sqlmodel import desc, select
 
 from app.core.database import get_session_dependency
 from app.models import (
-    Lot,
-    BungalowCourtAnalysis,
-    BungalowCourtAnalysisCreate,
-    BungalowCourtAnalysisRead,
-    BungalowCourtWithDetails,
-    VALoanEligibility,
-    VALoanEligibilityCreate,
-    Lender,
-    LenderCreate,
-    LenderUpdate,
-    LenderRead,
-    LenderMatch,
-    LenderMatchRead,
     ApplicationTracker,
     ApplicationTrackerCreate,
-    ApplicationTrackerUpdate,
     ApplicationTrackerRead,
+    ApplicationTrackerUpdate,
+    BungalowCourtAnalysis,
+    BungalowCourtAnalysisRead,
+    BungalowCourtWithDetails,
     DevelopmentType,
-    ApplicationStatus,
+    LenderCreate,
+    LenderMatch,
+    LenderMatchRead,
+    LenderRead,
     LenderType,
+    LenderUpdate,
+    Lot,
     LotWithBungalowAnalysis,
 )
 from app.models.bungalow_court import (
     FinancialAnalysisRequest,
     FinancialAnalysisResponse,
+    LenderSearchFilters,
     ZoningComplianceRequest,
     ZoningComplianceResponse,
-    LenderSearchFilters,
 )
+from app.services.arcgis_client import gis_client
 from app.services.bungalow_rules_engine import enhanced_rules_engine
 from app.services.lender_service import lender_service
-from app.services.arcgis_client import gis_client
-from app.services.email_service import notification_service
 
 logger = logging.getLogger(__name__)
 
@@ -453,7 +437,8 @@ async def analyze_lot_for_bungalow_court(
         )
 
         logger.info(
-            f"Completed bungalow analysis {bungalow_analysis.id}: score {scoring_result.total_score:.1f}",
+            f"Completed bungalow analysis {bungalow_analysis.id}: "
+            f"score {scoring_result.total_score:.1f}",
             extra={"correlation_id": correlation_id},
         )
 
@@ -609,36 +594,36 @@ async def check_zoning_compliance(
             # Check basic zoning allowance
             if request.development_type == DevelopmentType.BUNGALOW_COURT:
                 if zoning == "RSA":
-                    compliance_details["base_zoning"] = (
-                        "RSA allows cottage/bungalow court development"
-                    )
+                    compliance_details[
+                        "base_zoning"
+                    ] = "RSA allows cottage/bungalow court development"
                     if request.unit_count > 6:
                         required_variances.append(
                             "Unit count variance (>6 units in RSA)"
                         )
-                        compliance_details["unit_count"] = (
-                            f"{request.unit_count} units may exceed RSA guidelines"
-                        )
+                        compliance_details[
+                            "unit_count"
+                        ] = f"{request.unit_count} units may exceed RSA guidelines"
                         compliant = False
                 elif zoning.startswith("RM"):
-                    compliance_details["base_zoning"] = (
-                        "RM zoning allows multi-unit development"
-                    )
+                    compliance_details[
+                        "base_zoning"
+                    ] = "RM zoning allows multi-unit development"
                 elif zoning in ["RS-50", "RS-60", "RS-75"]:
                     if request.unit_count > 4:
                         required_variances.append(
                             f"Multi-unit variance for {zoning} (>4 units)"
                         )
                         compliant = False
-                    compliance_details["base_zoning"] = (
-                        f"{zoning} may allow limited multi-unit with permits"
-                    )
+                    compliance_details[
+                        "base_zoning"
+                    ] = f"{zoning} may allow limited multi-unit with permits"
                 else:
                     required_variances.append("Rezoning to multi-unit district")
                     compliant = False
-                    compliance_details["base_zoning"] = (
-                        f"Zoning {zoning} not suitable for multi-unit"
-                    )
+                    compliance_details[
+                        "base_zoning"
+                    ] = f"Zoning {zoning} not suitable for multi-unit"
 
             # Check density
             if zoning_data.lot_area_sqft:
@@ -653,9 +638,9 @@ async def check_zoning_compliance(
             if zoning_data.lot_area_sqft and request.total_footprint_sqft:
                 coverage = request.total_footprint_sqft / zoning_data.lot_area_sqft
                 max_coverage = zoning_data.maximum_coverage or 0.3
-                compliance_details["lot_coverage"] = (
-                    f"{coverage:.1%} coverage (max {max_coverage:.1%})"
-                )
+                compliance_details[
+                    "lot_coverage"
+                ] = f"{coverage:.1%} coverage (max {max_coverage:.1%})"
 
                 if coverage > max_coverage:
                     required_variances.append("Lot coverage variance")
@@ -665,13 +650,14 @@ async def check_zoning_compliance(
             required_parking = request.unit_count * 1.5  # 1.5 spaces per unit
             if request.parking_spaces_planned < required_parking:
                 required_variances.append(
-                    f"Parking variance ({request.parking_spaces_planned} vs {required_parking} required)"
+                    f"Parking variance ({request.parking_spaces_planned} "
+                    f"vs {required_parking} required)"
                 )
                 compliant = False
 
-            compliance_details["parking"] = (
-                f"{request.parking_spaces_planned} spaces planned, {required_parking} required"
-            )
+            compliance_details[
+                "parking"
+            ] = f"{request.parking_spaces_planned} spaces planned, {required_parking} required"
 
         else:
             compliant = False

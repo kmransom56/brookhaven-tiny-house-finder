@@ -1,0 +1,8 @@
+[flake8]
+max-line-length = 100
+# These two files are letter/email template content (prose sentences and
+# dict values), not code structure -- wrapping them to fit a line-length
+# limit would risk altering the actual rendered text for no real benefit.
+per-file-ignores =
+    app/api/project_tracker.py:E501
+    app/services/email_service.py:E501

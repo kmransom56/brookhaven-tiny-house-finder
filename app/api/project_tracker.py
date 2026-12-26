@@ -3,10 +3,11 @@ Project tracker, enhanced financial analysis with grants/subsidies,
 and letter template generator for Brookhaven Bungalow Court development.
 """
 
+import logging
+from datetime import datetime
+
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-from datetime import datetime
-import logging
 
 logger = logging.getLogger(__name__)
 
@@ -883,10 +884,11 @@ async def get_lot_financial_analysis(
     request: Request = None,
 ):
     """Generate financial document for a specific scored lot using its real data"""
-    from app.core.database import get_async_session
-    from sqlmodel import select
     from sqlalchemy.orm import selectinload
-    from app.models import Lot, LotScore, ZoningData
+    from sqlmodel import select
+
+    from app.core.database import get_async_session
+    from app.models import Lot
 
     async with get_async_session() as session:
         query = (
@@ -929,10 +931,12 @@ async def get_all_lot_financial_analyses(
     request: Request = None,
 ):
     """Generate financial documents for ALL scored lots that pass the minimum score"""
-    from app.core.database import get_async_session
-    from sqlmodel import select, text as sql_text
     from sqlalchemy.orm import selectinload
-    from app.models import Lot, LotScore
+    from sqlmodel import select
+    from sqlmodel import text as sql_text
+
+    from app.core.database import get_async_session
+    from app.models import Lot
 
     async with get_async_session() as session:
         lot_ids_result = await session.execute(
@@ -996,8 +1000,9 @@ async def get_all_lot_financial_analyses(
 @router.post("/cleanup")
 async def cleanup_bad_lots():
     """Remove lots with unknown addresses or unknown/missing zoning"""
-    from app.core.database import get_async_session
     from sqlmodel import text as sql_text
+
+    from app.core.database import get_async_session
 
     async with get_async_session() as session:
         # Find lot IDs to delete
@@ -1295,7 +1300,7 @@ Brookhaven Veteran Bungalow Court Project
         "letter_type": letter_type,
         "subject": letter["subject"],
         "body": letter["body"],
-        "instructions": f"Replace bracketed placeholders (e.g., [Company Name]) before sending.",
+        "instructions": "Replace bracketed placeholders (e.g., [Company Name]) before sending.",
         "companies": (
             [
                 c
@@ -1372,16 +1377,15 @@ async def generate_project_package(
     company_type: contractor, solar, housing_authority, va_lender
     """
     today = datetime.now().strftime("%B %d, %Y")
-    rental_units = 3
-    units = 4
 
     # Get lot-specific financials if a lot is specified
     lot_info = None
     financials = None
     if lot_id:
-        from app.core.database import get_async_session
-        from sqlmodel import select
         from sqlalchemy.orm import selectinload
+        from sqlmodel import select
+
+        from app.core.database import get_async_session
         from app.models import Lot
 
         async with get_async_session() as session:
@@ -1713,7 +1717,7 @@ Please submit your proposal within 30 days.
 I have my VA Certificate of Eligibility available upon request.
 """
     elif company_type == "design_build":
-        project_doc += f"""I am seeking a design-build firm to handle this project end-to-end.
+        project_doc += """I am seeking a design-build firm to handle this project end-to-end.
 This includes architectural design, permitting, construction, and commissioning
 of all 4 units plus the off-grid power center.
 
@@ -1757,7 +1761,7 @@ separate solar contractor for that scope.
 Please submit your proposal within 30 days.
 """
     elif company_type == "capital":
-        project_doc += f"""I am a veteran developer seeking capital advisory services for this project.
+        project_doc += """I am a veteran developer seeking capital advisory services for this project.
 
 CAPITAL NEEDS:
 • VA Construction-to-Permanent loan placement ($574K-$662K)
@@ -1780,7 +1784,7 @@ I would appreciate a consultation to discuss:
 4. Any additional capital sources for veteran housing development
 """
     elif company_type == "realtor":
-        project_doc += f"""I am seeking a realtor experienced with land/lot acquisition for
+        project_doc += """I am seeking a realtor experienced with land/lot acquisition for
 small residential development. Here is exactly what I need:
 
 LOT SEARCH CRITERIA:

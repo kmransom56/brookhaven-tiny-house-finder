@@ -1,13 +1,23 @@
 """
 unified_schema.py
 Consolidated SQLite / SQLAlchemy Schema for the Unified REI Platform.
-Combines parcel GIS data, 4-unit cottage court zoning rules, dual-use microgrid underwriting, and CRM sync.
+Combines parcel GIS data, 4-unit cottage court zoning rules, dual-use microgrid
+underwriting, and CRM sync.
 """
 
 from datetime import datetime
-from typing import Optional, List, Dict, Any
+
 from sqlalchemy import (
-    Column, Integer, String, Float, Boolean, DateTime, JSON, ForeignKey, Text, create_engine
+    JSON,
+    Boolean,
+    Column,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    create_engine,
 )
 from sqlalchemy.orm import declarative_base, relationship, sessionmaker
 
@@ -37,17 +47,36 @@ class UnifiedLot(Base):
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
     # Relationships
-    score = relationship("UnifiedLotScore", back_populates="lot", uselist=False, cascade="all, delete-orphan")
-    bungalow_analysis = relationship("UnifiedBungalowAnalysis", back_populates="lot", uselist=False, cascade="all, delete-orphan")
-    lender_matches = relationship("UnifiedLenderMatch", back_populates="lot", cascade="all, delete-orphan")
-    crm_lead = relationship("UnifiedCRMLead", back_populates="lot", uselist=False, cascade="all, delete-orphan")
+    score = relationship(
+        "UnifiedLotScore",
+        back_populates="lot",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
+    bungalow_analysis = relationship(
+        "UnifiedBungalowAnalysis",
+        back_populates="lot",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
+    lender_matches = relationship(
+        "UnifiedLenderMatch", back_populates="lot", cascade="all, delete-orphan"
+    )
+    crm_lead = relationship(
+        "UnifiedCRMLead",
+        back_populates="lot",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
 
 
 class UnifiedLotScore(Base):
     __tablename__ = "lot_scores"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    lot_id = Column(Integer, ForeignKey("lots.id", ondelete="CASCADE"), nullable=False, unique=True)
+    lot_id = Column(
+        Integer, ForeignKey("lots.id", ondelete="CASCADE"), nullable=False, unique=True
+    )
     total_score = Column(Float, nullable=False, index=True)
     zoning_score = Column(Float, default=0.0)
     price_score = Column(Float, default=0.0)
@@ -69,7 +98,9 @@ class UnifiedBungalowAnalysis(Base):
     __tablename__ = "bungalow_analyses"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    lot_id = Column(Integer, ForeignKey("lots.id", ondelete="CASCADE"), nullable=False, unique=True)
+    lot_id = Column(
+        Integer, ForeignKey("lots.id", ondelete="CASCADE"), nullable=False, unique=True
+    )
     development_type = Column(String(32), default="4_unit_bungalow_court")
     unit_count = Column(Integer, default=4)
     unit_size_sqft = Column(Integer, default=650)
@@ -109,7 +140,9 @@ class UnifiedCRMLead(Base):
     __tablename__ = "crm_leads"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    lot_id = Column(Integer, ForeignKey("lots.id", ondelete="CASCADE"), nullable=False, unique=True)
+    lot_id = Column(
+        Integer, ForeignKey("lots.id", ondelete="CASCADE"), nullable=False, unique=True
+    )
     ghl_contact_id = Column(String(64), nullable=True)
     pipeline_stage = Column(String(64), default="Qualified_4Unit_Development")
     tags = Column(JSON, default=list)
@@ -119,7 +152,9 @@ class UnifiedCRMLead(Base):
     lot = relationship("UnifiedLot", back_populates="crm_lead")
 
 
-def init_unified_db(db_path: str = "/media/keith/NVMe/brookhaven-tiny-house-finder/brookhaven_unified.db"):
+def init_unified_db(
+    db_path: str = "/media/keith/NVMe/brookhaven-tiny-house-finder/brookhaven_unified.db",
+):
     engine = create_engine(f"sqlite:///{db_path}", echo=False)
     Base.metadata.create_all(engine)
     return sessionmaker(bind=engine)

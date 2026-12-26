@@ -66,7 +66,9 @@ class RentCastListingAdapter(BaseListingAdapter):
                     except RentCastQuotaExceededError as exc:
                         # Stop the whole run — every further call would also be
                         # refused, and retrying page-by-page just spams the log.
-                        logger.warning("RentCast monthly cap reached, stopping: %s", exc)
+                        logger.warning(
+                            "RentCast monthly cap reached, stopping: %s", exc
+                        )
                         quota_exceeded = True
                         break
                     except Exception as exc:

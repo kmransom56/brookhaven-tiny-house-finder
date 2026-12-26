@@ -1,6 +1,7 @@
+from typing import List, Optional
+
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from typing import List, Optional
 
 
 def _parse_csv_list(value: object) -> object:
@@ -17,7 +18,9 @@ def _parse_csv_list(value: object) -> object:
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", case_sensitive=False, extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=".env", case_sensitive=False, extra="ignore"
+    )
     """Application settings and configuration with security improvements"""
 
     # App configuration

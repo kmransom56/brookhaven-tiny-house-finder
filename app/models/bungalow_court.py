@@ -2,11 +2,17 @@
 Enhanced models for Bungalow Court analysis and lender matching functionality
 """
 
-from sqlmodel import SQLModel, Field, Relationship
-from sqlalchemy import Column, JSON
 from datetime import datetime
-from typing import Optional, List, Dict, Any
 from enum import Enum
+from typing import TYPE_CHECKING, Any, Dict, List, Optional
+
+from sqlalchemy import JSON, Column
+from sqlmodel import Field, Relationship, SQLModel
+
+if TYPE_CHECKING:
+    # app.models imports from this module, so only import Lot for type
+    # checking to avoid a circular import at runtime.
+    from app.models import Lot
 
 
 class DevelopmentType(str, Enum):
@@ -91,9 +97,9 @@ class VALoanEligibilityBase(SQLModel):
     loan_amount: int
     down_payment_required: int = Field(default=0)
     occupancy_requirement: str = "primary_residence"
-    rental_income_offset: Optional[int] = (
-        None  # Monthly rental income from additional units
-    )
+    rental_income_offset: Optional[
+        int
+    ] = None  # Monthly rental income from additional units
     debt_to_income_ratio: float
     loan_to_value_ratio: float
     property_tax_annual: Optional[int] = None

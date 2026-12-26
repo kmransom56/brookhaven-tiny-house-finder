@@ -3,37 +3,33 @@ Lender matching and application tracking service for bungalow court development
 """
 
 import logging
-from typing import List, Dict, Optional, Tuple
+from datetime import datetime
+from typing import Dict, List
+
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
-from sqlmodel import select, and_, or_, desc, func
-from datetime import datetime, timedelta
-import asyncio
+from sqlmodel import and_, desc, or_, select
 
+from app.core.config import settings
 from app.models import (
-    Lender,
-    LenderCreate,
-    LenderUpdate,
-    LenderMatch,
-    LenderMatchCreate,
     ApplicationTracker,
     ApplicationTrackerCreate,
     ApplicationTrackerUpdate,
     BungalowCourtAnalysis,
+    DevelopmentType,
+    Lender,
+    LenderCreate,
+    LenderMatch,
+    LenderUpdate,
     VALoanEligibility,
     VALoanEligibilityCreate,
-    LenderType,
     VALoanType,
-    ApplicationStatus,
-    DevelopmentType,
 )
 from app.models.bungalow_court import (
-    FinancialAnalysisRequest,
     FinancialAnalysisResponse,
-    LenderSearchFilters,
     LenderMatchRead,
+    LenderSearchFilters,
 )
-from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -141,9 +137,9 @@ class LenderMatchingService:
                 eligible = False
                 restrictions.append("VA loans limited to 4 units maximum")
             else:
-                eligibility_factors["unit_count"] = (
-                    f"{unit_count} units within VA limit"
-                )
+                eligibility_factors[
+                    "unit_count"
+                ] = f"{unit_count} units within VA limit"
 
             # Check loan amount
             if total_cost > max_va_amount:
@@ -156,9 +152,9 @@ class LenderMatchingService:
 
             # Check occupancy requirement
             if unit_count > 1:
-                eligibility_factors["occupancy"] = (
-                    "Primary residence occupancy required"
-                )
+                eligibility_factors[
+                    "occupancy"
+                ] = "Primary residence occupancy required"
                 restrictions.append("Must occupy one unit as primary residence")
 
             # Calculate rental income offset for multi-unit
@@ -169,9 +165,9 @@ class LenderMatchingService:
                 )
                 # VA allows 75% of rental income from additional units
                 rental_income_offset = int((unit_count - 1) * monthly_rent * 0.75)
-                eligibility_factors["rental_income_offset"] = (
-                    f"${rental_income_offset}/month from {unit_count-1} rental units"
-                )
+                eligibility_factors[
+                    "rental_income_offset"
+                ] = f"${rental_income_offset}/month from {unit_count-1} rental units"
 
             # Calculate debt-to-income impact
             estimated_payment = financial_analysis.estimated_monthly_payment
@@ -192,16 +188,9 @@ class LenderMatchingService:
             loan_amount = min(total_cost, max_va_amount)
             ltv_ratio = loan_amount / total_cost if total_cost > 0 else 0
 
-            # Estimate closing costs
-            va_funding_fee = 0  # First-time use, no down payment
-            if unit_count > 1:
-                va_funding_fee = loan_amount * 0.023  # 2.3% for multi-unit
-
             # Property tax and insurance estimates
             annual_property_tax = int(total_cost * 0.012)  # 1.2% of value
             annual_insurance = int(total_cost * 0.004)  # 0.4% of value
-            monthly_property_tax = annual_property_tax // 12
-            monthly_insurance = annual_insurance // 12
 
             # Create VA eligibility record
             va_eligibility = VALoanEligibilityCreate(
@@ -373,7 +362,9 @@ class LenderMatchingService:
             filter_conditions = []
 
             if filters.active_only:
-                filter_conditions.append(Lender.active == True)
+                filter_conditions.append(
+                    Lender.active == True  # noqa: E712 (SQLAlchemy expr)
+                )
 
             if filters.lender_type:
                 filter_conditions.append(Lender.lender_type == filters.lender_type)
@@ -516,7 +507,9 @@ class LenderMatchingService:
         self, session: AsyncSession, requirements: Dict
     ) -> List[Lender]:
         """Get candidate lenders based on basic requirements"""
-        query = select(Lender).where(Lender.active == True)
+        query = select(Lender).where(
+            Lender.active == True  # noqa: E712 (SQLAlchemy expr)
+        )
 
         # Filter by loan amount if specified
         if requirements.get("loan_amount"):
@@ -538,16 +531,24 @@ class LenderMatchingService:
         specialization_filters = []
 
         if requirements.get("is_multi_unit"):
-            specialization_filters.append(Lender.specializes_multi_unit == True)
+            specialization_filters.append(
+                Lender.specializes_multi_unit == True  # noqa: E712 (SQLAlchemy expr)
+            )
 
         if requirements.get("is_construction"):
-            specialization_filters.append(Lender.specializes_construction == True)
+            specialization_filters.append(
+                Lender.specializes_construction == True  # noqa: E712 (SQLAlchemy expr)
+            )
 
         if requirements.get("development_type") == DevelopmentType.TINY_HOUSE:
-            specialization_filters.append(Lender.specializes_tiny_homes == True)
+            specialization_filters.append(
+                Lender.specializes_tiny_homes == True  # noqa: E712 (SQLAlchemy expr)
+            )
 
         if requirements.get("va_eligible"):
-            specialization_filters.append(Lender.va_approved == True)
+            specialization_filters.append(
+                Lender.va_approved == True  # noqa: E712 (SQLAlchemy expr)
+            )
 
         # Use OR logic for specializations (any relevant specialization is good)
         if specialization_filters:

@@ -3,10 +3,10 @@ Pydantic models for API request/response validation
 FIXES: Missing input validation using Pydantic validators
 """
 
-from pydantic import BaseModel, Field, field_validator, model_validator
-from typing import Optional, List
-from datetime import datetime
 import re
+from typing import List, Optional
+
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.scrapers.platform_registry import get_listing_platform_keys
 

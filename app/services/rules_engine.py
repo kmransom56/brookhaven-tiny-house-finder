@@ -3,11 +3,11 @@ Rules engine for VA loan and tiny house requirements
 """
 
 import logging
-from typing import Dict, List, Tuple, Optional
 from dataclasses import dataclass
-from app.models import Lot, ZoningData, LotScore, ScoreStatus
+from typing import Dict, List, Optional
+
 from app.core.config import settings
-import math
+from app.models import Lot, ScoreStatus, ZoningData
 
 logger = logging.getLogger(__name__)
 
@@ -268,7 +268,10 @@ class TinyHouseRulesEngine:
                 return RuleResult(
                     passed=True,
                     score=100.0,
-                    message=f"Target size {target_size} sq ft meets tiny house criteria (≤800 sq ft, ≥400 sq ft VA minimum)",
+                    message=(
+                        f"Target size {target_size} sq ft meets tiny house criteria "
+                        f"(≤800 sq ft, ≥400 sq ft VA minimum)"
+                    ),
                     category="house_size",
                 )
             else:

@@ -3,11 +3,12 @@ Sample lender data for Enhanced Brookhaven Bungalow Court system
 """
 
 import asyncio
-from sqlalchemy.ext.asyncio import AsyncSession
+import logging
+
 from sqlmodel import select
+
 from app.core.database import get_async_session
 from app.models import Lender, LenderType
-import logging
 
 logger = logging.getLogger(__name__)
 
@@ -227,8 +228,8 @@ async def populate_sample_lenders():
 
 if __name__ == "__main__":
     # Run the population script
-    import sys
     import os
+    import sys
 
     sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 

@@ -2,12 +2,14 @@
 Database configuration and connection management with performance fixes
 """
 
-from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
-from sqlmodel import SQLModel
-from app.core.config import settings
 import logging
 from contextlib import asynccontextmanager
 from typing import AsyncGenerator
+
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlmodel import Session, SQLModel, create_engine, text
+
+from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -46,8 +48,9 @@ AsyncSessionLocal = async_sessionmaker(
 async def create_db_and_tables():
     """Create database tables with proper error handling"""
     try:
-        # Import all models to ensure they're registered
-        from app.models import Lot, ZoningData, LotScore
+        # Import all models to ensure they're registered with SQLModel.metadata
+        # before create_all() runs below. Required for its side effect, not the names.
+        from app.models import Lot, LotScore, ZoningData  # noqa: F401
 
         async with engine.begin() as conn:
             # Create all tables
@@ -70,7 +73,8 @@ async def create_db_and_tables():
                 "CREATE INDEX IF NOT EXISTS idx_score_status ON lotscore(status)",
                 "CREATE INDEX IF NOT EXISTS idx_score_created_at ON lotscore(created_at)",
                 "CREATE INDEX IF NOT EXISTS idx_score_va_eligible ON lotscore(va_loan_eligible)",
-                "CREATE INDEX IF NOT EXISTS idx_score_tiny_eligible ON lotscore(tiny_house_eligible)",
+                "CREATE INDEX IF NOT EXISTS idx_score_tiny_eligible "
+                "ON lotscore(tiny_house_eligible)",
             ]:
                 await conn.execute(text(idx_stmt))
 
@@ -106,8 +110,6 @@ async def get_session_dependency() -> AsyncGenerator[AsyncSession, None]:
 
 
 # Synchronous session for background tasks that need it
-from sqlmodel import Session, create_engine
-
 # Keep sync engine for compatibility with some background tasks
 sync_engine = create_engine(
     settings.database_url.replace("+aiosqlite", ""),  # Remove async driver
@@ -156,7 +158,6 @@ class DatabaseManager:
         try:
             async with get_async_session() as session:
                 from sqlmodel import text
-                from app.models import Lot, LotScore
 
                 # Get table counts
                 lot_count = await session.execute(text("SELECT COUNT(*) FROM lot"))
@@ -168,7 +169,7 @@ class DatabaseManager:
                 recent_lots = await session.execute(
                     text(
                         """
-                    SELECT COUNT(*) FROM lot 
+                    SELECT COUNT(*) FROM lot
                     WHERE last_seen >= datetime('now', '-24 hours')
                 """
                     )
@@ -196,8 +197,9 @@ class DatabaseManager:
         """Clean up old data to prevent database bloat"""
         try:
             async with get_async_session() as session:
-                from sqlmodel import text
                 from datetime import datetime, timedelta
+
+                from sqlmodel import text
 
                 cutoff_date = datetime.utcnow() - timedelta(days=days_to_keep)
 
@@ -205,8 +207,8 @@ class DatabaseManager:
                 result = await session.execute(
                     text(
                         """
-                    DELETE FROM lot 
-                    WHERE last_seen < :cutoff_date 
+                    DELETE FROM lot
+                    WHERE last_seen < :cutoff_date
                     AND created_at < :cutoff_date
                 """
                     ),
@@ -252,7 +254,3 @@ def _ensure_lot_schema_columns(connection):
         connection.execute(
             text("UPDATE lot SET source_urls = '[]' WHERE source_urls IS NULL")
         )
-
-
-# Import text for raw SQL queries
-from sqlmodel import text

@@ -2,48 +2,36 @@
 FastAPI endpoints with security fixes, performance improvements, and proper error handling
 """
 
-from fastapi import APIRouter, Depends, HTTPException, Query, BackgroundTasks, Request
+import asyncio
+import logging
+import time
+from datetime import datetime
+from typing import List, Optional
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
-from sqlmodel import select, and_, desc, func, text
-from typing import List, Optional, Dict
-import logging
-from datetime import datetime, timedelta
-import time
-import asyncio
-
-from app.core.database import get_session_dependency
-from app.models import (
-    Lot,
-    LotCreate,
-    LotUpdate,
-    LotRead,
-    LotWithScore,
-    LotWithZoning,
-    ZoningData,
-    LotScore,
-    ScoreReport,
-    ScoreStatus,
-)
-from app.api.validators import (
-    AddressScoreRequest,
-    CoordinateScoreRequest,
-    LotQueryParams,
-    ScrapingJobRequest,
-    TestEmailRequest,
-    HealthCheckResponse,
-    ErrorResponse,
-)
-from app.services.arcgis_client import gis_client
-from app.services.rules_engine import rules_engine
-from app.services.email_service import notification_service
-from app.scrapers.listings_scraper import scraping_service
-from app.scrapers.platform_registry import platforms_for_api
+from sqlmodel import and_, select
 
 # Import bungalow court endpoints
 from app.api.bungalow_endpoints import router as bungalow_router
 from app.api.project_tracker import router as project_router
+from app.api.validators import (
+    AddressScoreRequest,
+    CoordinateScoreRequest,
+    HealthCheckResponse,
+    LotQueryParams,
+    ScrapingJobRequest,
+    TestEmailRequest,
+)
+from app.core.database import get_session_dependency
+from app.models import Lot, LotScore, LotWithScore, ScoreReport, ScoreStatus, ZoningData
+from app.scrapers.listings_scraper import scraping_service
+from app.scrapers.platform_registry import platforms_for_api
+from app.services.arcgis_client import gis_client
+from app.services.email_service import notification_service
+from app.services.rules_engine import rules_engine
 
 logger = logging.getLogger(__name__)
 
@@ -77,7 +65,7 @@ async def health_check(request: Request):
             )
         except asyncio.TimeoutError:
             logger.warning(
-                f"ArcGIS health check timed out",
+                "ArcGIS health check timed out",
                 extra={"correlation_id": correlation_id},
             )
             arcgis_healthy = False
@@ -375,8 +363,10 @@ async def score_lot_by_coordinates(
         address = request.address
         if not address or address == "Unknown Address":
             try:
-                from geopy.geocoders import Nominatim
                 import functools
+
+                from geopy.geocoders import Nominatim
+
                 from app.core.config import settings as app_settings
 
                 geolocator = Nominatim(user_agent=app_settings.user_agent, timeout=10)
@@ -435,7 +425,7 @@ async def score_lot_by_coordinates(
 
         except asyncio.TimeoutError:
             logger.warning(
-                f"ArcGIS query timed out for coordinates",
+                "ArcGIS query timed out for coordinates",
                 extra={"correlation_id": correlation_id},
             )
         except Exception as e:
@@ -1005,7 +995,8 @@ async def score_lot_background(
                 allowed = [z.upper() for z in app_settings.allowed_zoning]
                 if zoning_info.zoning_district.upper() not in allowed:
                     logger.info(
-                        f"Skipping lot {lot.id}: zone {zoning_info.zoning_district} not in {allowed}",
+                        f"Skipping lot {lot.id}: zone {zoning_info.zoning_district} "
+                        f"not in {allowed}",
                         extra={"correlation_id": correlation_id},
                     )
                     await session.delete(lot)

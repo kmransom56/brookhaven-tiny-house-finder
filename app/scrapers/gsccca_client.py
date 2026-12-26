@@ -160,7 +160,8 @@ async def capture_gsccca_session_via_browser(
             () => {
               const onAddressSearch = location.href.toLowerCase().includes('addresssearch');
               const loginField = document.querySelector('input[name="txtUserID"]');
-              const accessDenied = document.body.innerText.toLowerCase().includes('access required');
+              const accessDenied = document.body.innerText.toLowerCase()
+                .includes('access required');
               return onAddressSearch && !loginField && !accessDenied;
             }
             """,

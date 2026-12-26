@@ -1,21 +1,30 @@
 """
 unified_ingestion_service.py
-Migrates legacy brookhaven_tiny.db data and ingests Georgia distressed parcels into the unified schema.
+Migrates legacy brookhaven_tiny.db data and ingests Georgia distressed parcels
+into the unified schema.
 """
 
 import sys
 from pathlib import Path
+
 sys.path.insert(0, str(Path(__file__).parent.parent.parent.resolve()))
 
-import logging
-import sqlite3
-from sqlalchemy.orm import Session
-from app.models.unified_schema import (
-    UnifiedLot, UnifiedLotScore, UnifiedBungalowAnalysis, UnifiedLenderMatch, UnifiedCRMLead, init_unified_db
+import logging  # noqa: E402
+import sqlite3  # noqa: E402
+
+from app.models.unified_schema import (  # noqa: E402
+    UnifiedBungalowAnalysis,
+    UnifiedCRMLead,
+    UnifiedLenderMatch,
+    UnifiedLot,
+    UnifiedLotScore,
+    init_unified_db,
 )
 
 logger = logging.getLogger("UnifiedIngestion")
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 
 LEGACY_DB = "/media/keith/NVMe/brookhaven-tiny-house-finder/brookhaven_tiny.db"
 UNIFIED_DB = "/media/keith/NVMe/brookhaven-tiny-house-finder/brookhaven_unified.db"
@@ -34,14 +43,18 @@ def migrate_legacy_parcels():
     conn = sqlite3.connect(LEGACY_DB)
     cursor = conn.cursor()
 
-    cursor.execute("""
-        SELECT l.id, l.address, l.price, l.acres, l.lat, l.lon, l.parcel_id, l.city, l.county, l.is_tax_sale,
+    cursor.execute(
+        """
+        SELECT l.id, l.address, l.price, l.acres, l.lat, l.lon, l.parcel_id, l.city,
+               l.county, l.is_tax_sale,
                ls.total_score, ls.zoning_score, ls.price_score, ls.size_score, ls.location_score,
-               bca.unit_count, bca.unit_size_sqft, bca.total_development_sqft, bca.estimated_rental_income, bca.debt_service_coverage_ratio
+               bca.unit_count, bca.unit_size_sqft, bca.total_development_sqft,
+               bca.estimated_rental_income, bca.debt_service_coverage_ratio
         FROM lot l
         LEFT JOIN lotscore ls ON l.id = ls.lot_id
         LEFT JOIN bungalowcourtanalysis bca ON l.id = bca.lot_id;
-    """)
+    """
+    )
 
     rows = cursor.fetchall()
     migrated_count = 0
@@ -65,7 +78,7 @@ def migrate_legacy_parcels():
             acres=acres or 0.25,
             lat=lat or 33.8651,
             lon=lon or -84.3366,
-            is_tax_sale=bool(is_tax)
+            is_tax_sale=bool(is_tax),
         )
         session.add(lot)
         session.flush()
@@ -77,7 +90,7 @@ def migrate_legacy_parcels():
             zoning_score=z_score or 80.0,
             price_score=p_score or 70.0,
             size_score=s_score or 75.0,
-            location_score=loc_score or 80.0
+            location_score=loc_score or 80.0,
         )
         session.add(score)
 
@@ -87,7 +100,11 @@ def migrate_legacy_parcels():
         combined_rev = rent + microgrid_rev
 
         # Dual DSCR: Combined Gross ($9,500) vs Debt Service ($6,250) = 1.52x
-        dual_dscr = (combined_rev * 0.70) / ( (price or 250000.0 + 535000.0) * 0.075 / 12 ) if price else 1.45
+        dual_dscr = (
+            (combined_rev * 0.70) / ((price or 250000.0 + 535000.0) * 0.075 / 12)
+            if price
+            else 1.45
+        )
 
         analysis = UnifiedBungalowAnalysis(
             lot_id=lot.id,
@@ -98,7 +115,7 @@ def migrate_legacy_parcels():
             microgrid_capacity_kw=50.0,
             microgrid_monthly_revenue=microgrid_rev,
             combined_gross_monthly=combined_rev,
-            debt_service_coverage_ratio=round(dual_dscr, 2)
+            debt_service_coverage_ratio=round(dual_dscr, 2),
         )
         session.add(analysis)
 
@@ -110,7 +127,7 @@ def migrate_legacy_parcels():
             match_score=92.5,
             estimated_rate=7.125,
             max_ltc=0.75,
-            recommended=True
+            recommended=True,
         )
         session.add(lender)
 
@@ -119,7 +136,7 @@ def migrate_legacy_parcels():
             lot_id=lot.id,
             pipeline_stage="Qualified_Bungalow_Development",
             tags=["4Unit_Cottage_Court", "Brookhaven_Zoned", "Dual_Microgrid_Enabled"],
-            sync_status="READY"
+            sync_status="READY",
         )
         session.add(crm)
 
@@ -129,7 +146,9 @@ def migrate_legacy_parcels():
     session.close()
     conn.close()
 
-    logger.info(f"Successfully migrated {migrated_count} parcels into Unified Schema ({UNIFIED_DB})")
+    logger.info(
+        f"Successfully migrated {migrated_count} parcels into Unified Schema ({UNIFIED_DB})"
+    )
     return migrated_count
 
 

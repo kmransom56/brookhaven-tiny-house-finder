@@ -2,17 +2,18 @@
 Background job scheduling with performance fixes and proper session management
 """
 
-import logging
 import asyncio
+import logging
 from datetime import datetime, timedelta
-from typing import Optional, Dict, Any
+from typing import Dict
+
+from apscheduler.events import EVENT_JOB_ERROR, EVENT_JOB_EXECUTED
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
-from apscheduler.events import EVENT_JOB_ERROR, EVENT_JOB_EXECUTED
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlmodel import select, and_, desc, func, text
-import sys
+from sqlmodel import and_, func, select
+
 from app.core.config import settings
 from app.core.database import get_async_session
 from app.models import Lot, LotScore, LotWithScore, ScoreStatus, ZoningData
@@ -379,8 +380,8 @@ class JobScheduler:
     async def health_check_job(self, correlation_id: str = None):
         """Hourly health check job with proper monitoring"""
         try:
-            from app.services.arcgis_client import gis_client
             from app.core.database import db_manager
+            from app.services.arcgis_client import gis_client
 
             # Test services with timeout
             health_checks = {}

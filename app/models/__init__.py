@@ -2,11 +2,12 @@
 SQLModel data models for lots, zoning data, and scores
 """
 
-from sqlmodel import SQLModel, Field, Relationship
-from sqlalchemy import Column, JSON
 from datetime import datetime
-from typing import Optional, List
 from enum import Enum
+from typing import List, Optional
+
+from sqlalchemy import JSON, Column
+from sqlmodel import Field, Relationship, SQLModel
 
 
 class LotStatus(str, Enum):
@@ -174,31 +175,34 @@ class ScoreReport(SQLModel):
 
 
 # Import enhanced bungalow court models
-from app.models.bungalow_court import (
+# Re-exported here as the public app.models facade; many modules import
+# these via `from app.models import ...` rather than from bungalow_court
+# directly, so pyflakes' "unused import" check doesn't apply.
+from app.models.bungalow_court import (  # noqa: E402, F401
+    ApplicationStatus,
+    ApplicationTracker,
+    ApplicationTrackerCreate,
+    ApplicationTrackerRead,
+    ApplicationTrackerUpdate,
     BungalowCourtAnalysis,
     BungalowCourtAnalysisCreate,
     BungalowCourtAnalysisRead,
     BungalowCourtWithDetails,
-    VALoanEligibility,
-    VALoanEligibilityCreate,
+    DevelopmentType,
+    FinancialAnalysisRequest,
+    FinancialAnalysisResponse,
     Lender,
     LenderCreate,
-    LenderUpdate,
-    LenderRead,
     LenderMatch,
     LenderMatchCreate,
     LenderMatchRead,
-    ApplicationTracker,
-    ApplicationTrackerCreate,
-    ApplicationTrackerUpdate,
-    ApplicationTrackerRead,
-    DevelopmentType,
-    ApplicationStatus,
-    LenderType,
-    VALoanType,
+    LenderRead,
     LenderSearchFilters,
-    FinancialAnalysisRequest,
-    FinancialAnalysisResponse,
+    LenderType,
+    LenderUpdate,
+    VALoanEligibility,
+    VALoanEligibilityCreate,
+    VALoanType,
     ZoningComplianceRequest,
     ZoningComplianceResponse,
 )

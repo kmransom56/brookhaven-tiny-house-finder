@@ -2,12 +2,13 @@
 Utility functions and helpers
 """
 
-import re
-import logging
-from typing import Optional, Tuple, Dict, Any
 import asyncio
+import logging
+import re
+from typing import Optional, Tuple
+
+from geopy.exc import GeocoderServiceError, GeocoderTimedOut
 from geopy.geocoders import Nominatim
-from geopy.exc import GeocoderTimedOut, GeocoderServiceError
 
 logger = logging.getLogger(__name__)
 

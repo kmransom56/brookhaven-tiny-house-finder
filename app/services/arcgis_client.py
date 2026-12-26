@@ -2,25 +2,24 @@
 ArcGIS REST API client for Brookhaven zoning queries with security fixes
 """
 
-import httpx
-import json
-import logging
-from typing import Dict, Optional, List, Tuple
-from shapely.geometry import Point
-from shapely.ops import transform
-import pyproj
-from app.core.config import settings
 import asyncio
 import html
+import json
+import logging
 import re
 from dataclasses import dataclass
-from urllib.parse import quote
+from typing import Dict, Optional, Tuple
+
+import httpx
+import pyproj
 from tenacity import (
     retry,
+    retry_if_exception_type,
     stop_after_attempt,
     wait_exponential,
-    retry_if_exception_type,
 )
+
+from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -78,7 +77,10 @@ class CircuitBreaker:
 
 
 class BrookhavenGISClient:
-    """Client for querying Brookhaven's ArcGIS services with security and performance improvements"""
+    """Client for querying Brookhaven's ArcGIS services.
+
+    Includes security and performance improvements.
+    """
 
     def __init__(self):
         self.base_url = settings.brookhaven_arcgis_base
@@ -417,8 +419,8 @@ class BrookhavenGISClient:
         """
         try:
             # For now, use a simple approach - in production use Google Maps API, etc.
+            from geopy.exc import GeocoderServiceError, GeocoderTimedOut
             from geopy.geocoders import Nominatim
-            from geopy.exc import GeocoderTimedOut, GeocoderServiceError
 
             geolocator = Nominatim(user_agent=settings.user_agent, timeout=10)
 
@@ -435,7 +437,8 @@ class BrookhavenGISClient:
                             return location.latitude, location.longitude
                         else:
                             logger.warning(
-                                f"Geocoded coordinates are invalid: {location.latitude}, {location.longitude}"
+                                f"Geocoded coordinates are invalid: "
+                                f"{location.latitude}, {location.longitude}"
                             )
                     break
 

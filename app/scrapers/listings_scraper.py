@@ -5,22 +5,23 @@ FIXES: Synchronous operations in async context, proper rate limiting, improved e
 
 import asyncio
 import logging
-from typing import List, Dict, Optional, AsyncGenerator
+import re
+import time
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
-import httpx
-import re
+from typing import AsyncGenerator, Dict, List, Optional
 from urllib.parse import urlparse
-from app.core.config import settings
-import time
+
+import httpx
 from tenacity import (
     retry,
+    retry_if_exception_type,
     stop_after_attempt,
     wait_exponential,
-    retry_if_exception_type,
 )
-from contextlib import asynccontextmanager
 
+from app.core.config import settings
 from app.scrapers.normalized_record import NormalizedListingRecord
 
 logger = logging.getLogger(__name__)
@@ -99,8 +100,6 @@ RateLimiter = AsyncRateLimiter
 
 class CircuitBreakerError(Exception):
     """Exception raised when circuit breaker is open"""
-
-    pass
 
 
 class ScrapingCircuitBreaker:
