@@ -121,6 +121,13 @@ class TestDatabaseConnection:
     @pytest.mark.asyncio
     async def test_async_session_creation(self):
         """Test async session creation"""
+        # This uses app.core.database's real engine/session directly
+        # (not the SQLite test fixtures), so the schema isn't guaranteed
+        # to exist yet unless something else already triggered the app's
+        # lifespan startup -- make it self-contained instead of relying on
+        # incidental test order/leftover state from a previous run.
+        await create_db_and_tables()
+
         async with get_async_session() as session:
             assert session is not None
 
