@@ -3,25 +3,12 @@ Enhanced rules engine for bungalow court development analysis and multi-unit VA 
 """
 
 import logging
-from typing import Dict, List, Tuple, Optional
 from dataclasses import dataclass
-from app.models import (
-    Lot,
-    ZoningData,
-    BungalowCourtAnalysis,
-    VALoanEligibility,
-    DevelopmentType,
-    VALoanType,
-    ApplicationStatus,
-)
-from app.models.bungalow_court import (
-    FinancialAnalysisRequest,
-    FinancialAnalysisResponse,
-    ZoningComplianceRequest,
-    ZoningComplianceResponse,
-)
+from typing import Dict, List, Optional
+
 from app.core.config import settings
-import math
+from app.models import DevelopmentType, Lot, ZoningData
+from app.models.bungalow_court import FinancialAnalysisRequest
 
 logger = logging.getLogger(__name__)
 
@@ -247,7 +234,10 @@ class BungalowCourtRulesEngine:
                     return BungalowCourtRuleResult(
                         passed=False,
                         score=20.0,
-                        message=f"CRITICAL: {zoning} unlikely to allow {unit_count} units without rezoning",
+                        message=(
+                            f"CRITICAL: {zoning} unlikely to allow "
+                            f"{unit_count} units without rezoning"
+                        ),
                         category="zoning_multi",
                         development_type=analysis_request.development_type,
                     )
@@ -434,9 +424,6 @@ class BungalowCourtRulesEngine:
         else:
             lot_area_sqft = zoning_data.lot_area_sqft
 
-        building_footprint = (
-            unit_count * analysis_request.unit_size_sqft * 1.2
-        )  # Assume some spacing
         available_for_parking = (
             lot_area_sqft * 0.4
         )  # Assume 40% can be used for parking/drives
@@ -448,7 +435,10 @@ class BungalowCourtRulesEngine:
             return BungalowCourtRuleResult(
                 passed=True,
                 score=100.0,
-                message=f"Parking: {possible_spaces:.0f} possible spaces meets {required_spaces:.0f} required",
+                message=(
+                    f"Parking: {possible_spaces:.0f} possible spaces meets "
+                    f"{required_spaces:.0f} required"
+                ),
                 category="parking",
                 development_type=analysis_request.development_type,
             )
@@ -456,7 +446,10 @@ class BungalowCourtRulesEngine:
             return BungalowCourtRuleResult(
                 passed=True,
                 score=70.0,
-                message=f"Parking: {possible_spaces:.0f} spaces tight but may work with compact spaces",
+                message=(
+                    f"Parking: {possible_spaces:.0f} spaces tight but may work "
+                    f"with compact spaces"
+                ),
                 category="parking",
                 development_type=analysis_request.development_type,
             )
@@ -464,7 +457,10 @@ class BungalowCourtRulesEngine:
             return BungalowCourtRuleResult(
                 passed=False,
                 score=30.0,
-                message=f"CRITICAL: Only {possible_spaces:.0f} spaces possible, need {required_spaces:.0f}",
+                message=(
+                    f"CRITICAL: Only {possible_spaces:.0f} spaces possible, "
+                    f"need {required_spaces:.0f}"
+                ),
                 category="parking",
                 development_type=analysis_request.development_type,
             )
@@ -506,7 +502,10 @@ class BungalowCourtRulesEngine:
             return BungalowCourtRuleResult(
                 passed=True,
                 score=100.0,
-                message=f"Open space: {available_open_space:,.0f} sq ft exceeds {required_open_space:,.0f} required",
+                message=(
+                    f"Open space: {available_open_space:,.0f} sq ft exceeds "
+                    f"{required_open_space:,.0f} required"
+                ),
                 category="open_space",
                 development_type=analysis_request.development_type,
             )
@@ -514,7 +513,10 @@ class BungalowCourtRulesEngine:
             return BungalowCourtRuleResult(
                 passed=True,
                 score=70.0,
-                message=f"Open space: {available_open_space:,.0f} sq ft close to {required_open_space:,.0f} required",
+                message=(
+                    f"Open space: {available_open_space:,.0f} sq ft close to "
+                    f"{required_open_space:,.0f} required"
+                ),
                 category="open_space",
                 development_type=analysis_request.development_type,
             )
@@ -522,7 +524,10 @@ class BungalowCourtRulesEngine:
             return BungalowCourtRuleResult(
                 passed=False,
                 score=30.0,
-                message=f"Open space: {available_open_space:,.0f} sq ft below {required_open_space:,.0f} required",
+                message=(
+                    f"Open space: {available_open_space:,.0f} sq ft below "
+                    f"{required_open_space:,.0f} required"
+                ),
                 category="open_space",
                 development_type=analysis_request.development_type,
             )
@@ -720,7 +725,10 @@ class BungalowCourtRulesEngine:
             return BungalowCourtRuleResult(
                 passed=True,
                 score=90.0,
-                message=f"{unit_count} units eligible for VA multi-unit loan with occupancy requirement",
+                message=(
+                    f"{unit_count} units eligible for VA multi-unit loan "
+                    f"with occupancy requirement"
+                ),
                 category="va_eligibility",
                 development_type=analysis_request.development_type,
             )
@@ -740,7 +748,6 @@ class BungalowCourtRulesEngine:
         analysis_request: FinancialAnalysisRequest,
     ) -> BungalowCourtRuleResult:
         """Check rental income viability for the market"""
-        unit_count = analysis_request.unit_count
         expected_rent = analysis_request.expected_monthly_rent_per_unit
 
         # Brookhaven area rental market analysis (simplified)
@@ -753,7 +760,10 @@ class BungalowCourtRulesEngine:
             return BungalowCourtRuleResult(
                 passed=False,
                 score=40.0,
-                message=f"Expected rent ${expected_rent} below market range ${market_rent_range[0]}-${market_rent_range[1]}",
+                message=(
+                    f"Expected rent ${expected_rent} below market range "
+                    f"${market_rent_range[0]}-${market_rent_range[1]}"
+                ),
                 category="rental_income",
                 development_type=analysis_request.development_type,
             )
@@ -999,15 +1009,6 @@ class BungalowCourtRulesEngine:
         # Must be within VA loan limits
         if total_cost > va_loan_limit:
             return False
-
-        # For multi-unit, rental income can offset mortgage payment
-        if unit_count > 1:
-            rental_offset = (
-                (unit_count - 1)
-                * analysis_request.expected_monthly_rent_per_unit
-                * 0.75
-            )
-            # Additional VA-specific requirements would be checked here
 
         return True
 

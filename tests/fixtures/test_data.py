@@ -351,7 +351,7 @@ def edge_case_scenarios():
     return {
         "boundary_conditions": {
             "exactly_minimum_lot_size": {
-                "acres": 0.137783,  # Exactly 6000 sq ft
+                "acres": 6000 / 43560,  # Exactly 6000 sq ft
                 "price": 299999,  # Just under budget
                 "expected_pass": True,
             },
@@ -361,7 +361,7 @@ def edge_case_scenarios():
                 "expected_pass": True,
             },
             "one_sqft_too_small": {
-                "acres": 0.137760,  # 5999 sq ft
+                "acres": 5999 / 43560,  # 5999 sq ft
                 "price": 150000,
                 "expected_pass": False,
             },

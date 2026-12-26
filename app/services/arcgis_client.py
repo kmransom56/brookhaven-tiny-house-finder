@@ -2,25 +2,24 @@
 ArcGIS REST API client for Brookhaven zoning queries with security fixes
 """
 
-import httpx
-import json
-import logging
-from typing import Dict, Optional, List, Tuple
-from shapely.geometry import Point
-from shapely.ops import transform
-import pyproj
-from app.core.config import settings
 import asyncio
 import html
+import json
+import logging
 import re
 from dataclasses import dataclass
-from urllib.parse import quote
+from typing import Dict, Optional, Tuple
+
+import httpx
+import pyproj
 from tenacity import (
     retry,
+    retry_if_exception_type,
     stop_after_attempt,
     wait_exponential,
-    retry_if_exception_type,
 )
+
+from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -78,7 +77,10 @@ class CircuitBreaker:
 
 
 class BrookhavenGISClient:
-    """Client for querying Brookhaven's ArcGIS services with security and performance improvements"""
+    """Client for querying Brookhaven's ArcGIS services.
+
+    Includes security and performance improvements.
+    """
 
     def __init__(self):
         self.base_url = settings.brookhaven_arcgis_base
@@ -101,11 +103,6 @@ class BrookhavenGISClient:
         # Circuit breaker for resilience
         self.circuit_breaker = CircuitBreaker(failure_threshold=5, timeout=60)
 
-    @retry(
-        stop=stop_after_attempt(3),
-        wait=wait_exponential(multiplier=1, min=4, max=10),
-        retry=retry_if_exception_type((httpx.RequestError, httpx.HTTPStatusError)),
-    )
     async def get_zoning_by_coordinates(
         self, lat: float, lon: float
     ) -> Optional[ZoningInfo]:
@@ -117,8 +114,24 @@ class BrookhavenGISClient:
             lon: Longitude in WGS84 (EPSG:4326)
 
         Returns:
-            ZoningInfo object or None if not found
+            ZoningInfo object or None if the lookup fails or no data is found
         """
+        try:
+            return await self._get_zoning_by_coordinates_impl(lat, lon)
+        except Exception as e:
+            logger.error(f"Zoning lookup by coordinates failed after retries: {e}")
+            return None
+
+    @retry(
+        stop=stop_after_attempt(3),
+        wait=wait_exponential(multiplier=1, min=4, max=10),
+        retry=retry_if_exception_type((httpx.RequestError, httpx.HTTPStatusError)),
+        reraise=True,
+    )
+    async def _get_zoning_by_coordinates_impl(
+        self, lat: float, lon: float
+    ) -> Optional[ZoningInfo]:
+        """Retrying implementation backing get_zoning_by_coordinates."""
         # Input validation and sanitization
         if not self._validate_coordinates(lat, lon):
             logger.error(f"Invalid coordinates provided: lat={lat}, lon={lon}")
@@ -278,7 +291,7 @@ class BrookhavenGISClient:
                 return None
 
             lat, lon = coords
-            return await self.get_zoning_by_coordinates(lat, lon)
+            return await self._get_zoning_by_coordinates_impl(lat, lon)
 
         except Exception as e:
             logger.error(f"Error querying zoning by address: {e}")
@@ -417,8 +430,8 @@ class BrookhavenGISClient:
         """
         try:
             # For now, use a simple approach - in production use Google Maps API, etc.
+            from geopy.exc import GeocoderServiceError, GeocoderTimedOut
             from geopy.geocoders import Nominatim
-            from geopy.exc import GeocoderTimedOut, GeocoderServiceError
 
             geolocator = Nominatim(user_agent=settings.user_agent, timeout=10)
 
@@ -435,7 +448,8 @@ class BrookhavenGISClient:
                             return location.latitude, location.longitude
                         else:
                             logger.warning(
-                                f"Geocoded coordinates are invalid: {location.latitude}, {location.longitude}"
+                                f"Geocoded coordinates are invalid: "
+                                f"{location.latitude}, {location.longitude}"
                             )
                     break
 

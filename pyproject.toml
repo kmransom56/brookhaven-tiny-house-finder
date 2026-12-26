@@ -71,3 +71,6 @@ directory = "htmlcov"
 
 [tool.coverage.xml]
 output = "coverage.xml"
+
+[tool.isort]
+profile = "black"

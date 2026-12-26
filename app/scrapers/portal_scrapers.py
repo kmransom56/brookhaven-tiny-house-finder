@@ -5,7 +5,7 @@ Portal-specific listing adapters and legacy scraper factory.
 from __future__ import annotations
 
 import logging
-from typing import Any, AsyncGenerator, Dict, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, AsyncGenerator, Dict
 
 from app.core.config import settings
 from app.scrapers.listings_scraper import BaseScraper, ListingData

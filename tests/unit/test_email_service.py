@@ -22,6 +22,7 @@ from app.services.email_service import (
 )
 from app.models import Lot, LotScore, LotWithScore, ScoreStatus, ZoningData
 from tests.fixtures.test_data import (
+    sample_lot_data,
     perfect_score,
     failing_score,
     email_notification_data,
@@ -43,8 +44,9 @@ class TestEmailNotificationService:
         self, valid_tiny_house_lot, perfect_score, rs60_zoning_data
     ):
         """Create a sample lot with score for testing"""
+        lot_data = {**valid_tiny_house_lot.dict(), "id": 1}
         lot_with_score = LotWithScore(
-            **valid_tiny_house_lot.dict(),
+            **lot_data,
             latest_score=perfect_score,
             zoning_data=[rs60_zoning_data],
         )
@@ -70,7 +72,7 @@ class TestEmailNotificationService:
             assert "High-Scoring Lot Found" in subject
             assert sample_lot_with_score.address in subject
             assert sample_lot_with_score.address in text_content
-            assert str(sample_lot_with_score.price) in text_content
+            assert f"${sample_lot_with_score.price:,}" in text_content
 
     @pytest.mark.asyncio
     async def test_high_score_alert_email_not_configured(
@@ -270,8 +272,9 @@ class TestEmailTemplateGeneration:
         self, valid_tiny_house_lot, perfect_score, rs60_zoning_data
     ):
         """Create a sample lot with score for testing"""
+        lot_data = {**valid_tiny_house_lot.dict(), "id": 1}
         return LotWithScore(
-            **valid_tiny_house_lot.dict(),
+            **lot_data,
             latest_score=perfect_score,
             zoning_data=[rs60_zoning_data],
         )
@@ -383,7 +386,7 @@ class TestEmailTemplateGeneration:
         assert "<html>" in html_content
         assert "Daily Lot Digest" in html_content
         assert "Summary" in html_content
-        assert "Total Lots Evaluated: 3" in html_content
+        assert "Total Lots Evaluated:</strong> 3" in html_content
 
         # Verify lots are included and sorted by score
         assert "120 Test St" in html_content  # Highest scoring lot should be first
@@ -514,8 +517,9 @@ class TestEmailTemplateGeneration:
     ):
         """Test lot alert generation when zoning data is missing"""
 
+        lot_data = {**valid_tiny_house_lot.dict(), "id": 1}
         lot_with_score = LotWithScore(
-            **valid_tiny_house_lot.dict(),
+            **lot_data,
             latest_score=perfect_score,
             zoning_data=[],  # No zoning data
         )
@@ -692,6 +696,18 @@ class TestIntegration:
     @pytest.fixture
     def email_service(self):
         return EmailNotificationService()
+
+    @pytest.fixture
+    def sample_lot_with_score(
+        self, valid_tiny_house_lot, perfect_score, rs60_zoning_data
+    ):
+        """Create a sample lot with score for testing"""
+        lot_data = {**valid_tiny_house_lot.dict(), "id": 1}
+        return LotWithScore(
+            **lot_data,
+            latest_score=perfect_score,
+            zoning_data=[rs60_zoning_data],
+        )
 
     @pytest.mark.asyncio
     async def test_complete_notification_workflow(

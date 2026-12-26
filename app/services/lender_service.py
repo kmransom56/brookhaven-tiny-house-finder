@@ -3,39 +3,39 @@ Lender matching and application tracking service for bungalow court development
 """
 
 import logging
-from typing import List, Dict, Optional, Tuple
+from datetime import datetime
+from typing import Dict, List
+
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
-from sqlmodel import select, and_, or_, desc, func
-from datetime import datetime, timedelta
-import asyncio
+from sqlmodel import and_, desc, or_, select
 
+from app.core.config import settings
 from app.models import (
-    Lender,
-    LenderCreate,
-    LenderUpdate,
-    LenderMatch,
-    LenderMatchCreate,
     ApplicationTracker,
     ApplicationTrackerCreate,
     ApplicationTrackerUpdate,
     BungalowCourtAnalysis,
+    DevelopmentType,
+    Lender,
+    LenderCreate,
+    LenderMatch,
+    LenderUpdate,
     VALoanEligibility,
     VALoanEligibilityCreate,
-    LenderType,
     VALoanType,
-    ApplicationStatus,
-    DevelopmentType,
 )
 from app.models.bungalow_court import (
-    FinancialAnalysisRequest,
     FinancialAnalysisResponse,
-    LenderSearchFilters,
     LenderMatchRead,
+    LenderSearchFilters,
 )
-from app.core.config import settings
 
 logger = logging.getLogger(__name__)
+
+# VA/FHA multi-unit conforming loan limit multipliers, applied to
+# settings.va_max_eligibility (the 1-unit limit) for 2-4 unit properties.
+VA_UNIT_LOAN_LIMIT_MULTIPLIERS = {1: 1.0, 2: 1.2875, 3: 1.5556, 4: 1.9327}
 
 
 class LenderMatchingService:
@@ -129,7 +129,10 @@ class LenderMatchingService:
 
             # Calculate loan parameters
             total_cost = financial_analysis.total_development_cost
-            max_va_amount = settings.va_max_eligibility
+            unit_multiplier = VA_UNIT_LOAN_LIMIT_MULTIPLIERS.get(
+                unit_count, VA_UNIT_LOAN_LIMIT_MULTIPLIERS[4]
+            )
+            max_va_amount = settings.va_max_eligibility * unit_multiplier
 
             # VA loan eligibility factors
             eligibility_factors = {}
@@ -141,9 +144,9 @@ class LenderMatchingService:
                 eligible = False
                 restrictions.append("VA loans limited to 4 units maximum")
             else:
-                eligibility_factors["unit_count"] = (
-                    f"{unit_count} units within VA limit"
-                )
+                eligibility_factors[
+                    "unit_count"
+                ] = f"{unit_count} units within VA limit"
 
             # Check loan amount
             if total_cost > max_va_amount:
@@ -156,9 +159,9 @@ class LenderMatchingService:
 
             # Check occupancy requirement
             if unit_count > 1:
-                eligibility_factors["occupancy"] = (
-                    "Primary residence occupancy required"
-                )
+                eligibility_factors[
+                    "occupancy"
+                ] = "Primary residence occupancy required"
                 restrictions.append("Must occupy one unit as primary residence")
 
             # Calculate rental income offset for multi-unit
@@ -169,9 +172,9 @@ class LenderMatchingService:
                 )
                 # VA allows 75% of rental income from additional units
                 rental_income_offset = int((unit_count - 1) * monthly_rent * 0.75)
-                eligibility_factors["rental_income_offset"] = (
-                    f"${rental_income_offset}/month from {unit_count-1} rental units"
-                )
+                eligibility_factors[
+                    "rental_income_offset"
+                ] = f"${rental_income_offset}/month from {unit_count-1} rental units"
 
             # Calculate debt-to-income impact
             estimated_payment = financial_analysis.estimated_monthly_payment
@@ -188,20 +191,21 @@ class LenderMatchingService:
                     f"DTI ratio {dti_ratio:.1%} may exceed VA guidelines"
                 )
 
-            # Calculate LTV
-            loan_amount = min(total_cost, max_va_amount)
+            # Calculate LTV. A property within the (unit-scaled) VA limit can
+            # use its recommended loan amount as-is; one that exceeds it falls
+            # back to the base single-unit VA limit as the most it could still
+            # borrow under VA financing.
+            loan_cap = (
+                max_va_amount
+                if total_cost <= max_va_amount
+                else settings.va_max_eligibility
+            )
+            loan_amount = min(financial_analysis.recommended_loan_amount, loan_cap)
             ltv_ratio = loan_amount / total_cost if total_cost > 0 else 0
-
-            # Estimate closing costs
-            va_funding_fee = 0  # First-time use, no down payment
-            if unit_count > 1:
-                va_funding_fee = loan_amount * 0.023  # 2.3% for multi-unit
 
             # Property tax and insurance estimates
             annual_property_tax = int(total_cost * 0.012)  # 1.2% of value
             annual_insurance = int(total_cost * 0.004)  # 0.4% of value
-            monthly_property_tax = annual_property_tax // 12
-            monthly_insurance = annual_insurance // 12
 
             # Create VA eligibility record
             va_eligibility = VALoanEligibilityCreate(
@@ -257,11 +261,36 @@ class LenderMatchingService:
             Application tracker record
         """
         try:
-            # Create application tracker
+            # The SQLite engine doesn't enforce foreign keys by default, so
+            # a bad bungalow_analysis_id/lender_id would otherwise be saved
+            # silently and the application would never show up under its
+            # intended analysis. Validate both references exist first.
+            analysis_result = await session.execute(
+                select(BungalowCourtAnalysis.id).where(
+                    BungalowCourtAnalysis.id == bungalow_analysis_id
+                )
+            )
+            if analysis_result.scalar_one_or_none() is None:
+                raise ValueError(
+                    f"Bungalow court analysis {bungalow_analysis_id} not found"
+                )
+
+            lender_result = await session.execute(
+                select(Lender.id).where(Lender.id == lender_id)
+            )
+            if lender_result.scalar_one_or_none() is None:
+                raise ValueError(f"Lender {lender_id} not found")
+
+            # Create application tracker. bungalow_analysis_id/lender_id are
+            # the authoritative identifiers for this call, so they override
+            # any same-named fields already present on application_data.
+            application_fields = application_data.dict()
+            application_fields.pop("bungalow_analysis_id", None)
+            application_fields.pop("lender_id", None)
             application_tracker = ApplicationTracker(
                 bungalow_analysis_id=bungalow_analysis_id,
                 lender_id=lender_id,
-                **application_data.dict(),
+                **application_fields,
             )
 
             session.add(application_tracker)
@@ -300,7 +329,7 @@ class LenderMatchingService:
                 ApplicationTracker.id == application_id
             )
             result = await session.execute(query)
-            application = result.first()
+            application = result.scalar_one_or_none()
 
             if not application:
                 raise ValueError(f"Application {application_id} not found")
@@ -373,7 +402,9 @@ class LenderMatchingService:
             filter_conditions = []
 
             if filters.active_only:
-                filter_conditions.append(Lender.active == True)
+                filter_conditions.append(
+                    Lender.active == True  # noqa: E712 (SQLAlchemy expr)
+                )
 
             if filters.lender_type:
                 filter_conditions.append(Lender.lender_type == filters.lender_type)
@@ -469,7 +500,7 @@ class LenderMatchingService:
             # Get existing lender
             query = select(Lender).where(Lender.id == lender_id)
             result = await session.execute(query)
-            lender = result.first()
+            lender = result.scalar_one_or_none()
 
             if not lender:
                 raise ValueError(f"Lender {lender_id} not found")
@@ -516,7 +547,9 @@ class LenderMatchingService:
         self, session: AsyncSession, requirements: Dict
     ) -> List[Lender]:
         """Get candidate lenders based on basic requirements"""
-        query = select(Lender).where(Lender.active == True)
+        query = select(Lender).where(
+            Lender.active == True  # noqa: E712 (SQLAlchemy expr)
+        )
 
         # Filter by loan amount if specified
         if requirements.get("loan_amount"):
@@ -538,16 +571,24 @@ class LenderMatchingService:
         specialization_filters = []
 
         if requirements.get("is_multi_unit"):
-            specialization_filters.append(Lender.specializes_multi_unit == True)
+            specialization_filters.append(
+                Lender.specializes_multi_unit == True  # noqa: E712 (SQLAlchemy expr)
+            )
 
         if requirements.get("is_construction"):
-            specialization_filters.append(Lender.specializes_construction == True)
+            specialization_filters.append(
+                Lender.specializes_construction == True  # noqa: E712 (SQLAlchemy expr)
+            )
 
         if requirements.get("development_type") == DevelopmentType.TINY_HOUSE:
-            specialization_filters.append(Lender.specializes_tiny_homes == True)
+            specialization_filters.append(
+                Lender.specializes_tiny_homes == True  # noqa: E712 (SQLAlchemy expr)
+            )
 
         if requirements.get("va_eligible"):
-            specialization_filters.append(Lender.va_approved == True)
+            specialization_filters.append(
+                Lender.va_approved == True  # noqa: E712 (SQLAlchemy expr)
+            )
 
         # Use OR logic for specializations (any relevant specialization is good)
         if specialization_filters:

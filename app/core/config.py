@@ -1,6 +1,7 @@
+from typing import List, Optional
+
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from typing import List, Optional
 
 
 def _parse_csv_list(value: object) -> object:
@@ -17,7 +18,9 @@ def _parse_csv_list(value: object) -> object:
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", case_sensitive=False, extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=".env", case_sensitive=False, extra="ignore"
+    )
     """Application settings and configuration with security improvements"""
 
     # App configuration
@@ -100,6 +103,15 @@ class Settings(BaseSettings):
     rentcast_search_longitude: float = -84.3402
     rentcast_property_types: str = "Land"
     rentcast_page_limit: int = 100
+
+    # RentCast spend guard — refuse calls once the monthly count hits this cap,
+    # BEFORE the HTTP request goes out, so the free-tier overage fee (~$0.20/call)
+    # is never silently billed. Default of 45 leaves a 5-request buffer under the
+    # 50/month Developer plan limit.
+    # Lives under data/ (already bind-mounted in docker-compose.yml alongside the
+    # SQLite DB) so the counter survives container rebuilds instead of resetting.
+    rentcast_monthly_cap: int = 45
+    rentcast_usage_file: str = "data/.rentcast_usage.json"
 
     # GSCCCA Premium (PT-61 address search — enrichment only, not listings)
     gsccca_username: Optional[str] = None

@@ -65,7 +65,7 @@ python main.py
 
 The application will start on `http://localhost:8000` with:
 - API documentation at `/docs`
-- Health check at `/health`
+- Health check at `/api/v1/health`
 - Status endpoint at `/status`
 
 ## Configuration

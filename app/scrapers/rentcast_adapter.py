@@ -13,6 +13,7 @@ from app.scrapers.normalized_record import NormalizedListingRecord
 from app.scrapers.platform_registry import ListingPlatformConfig
 from app.scrapers.rentcast_client import (
     RentCastClient,
+    RentCastQuotaExceededError,
     RentCastSearchQuery,
     default_brookhaven_queries,
     listing_to_record,
@@ -48,9 +49,12 @@ class RentCastListingAdapter(BaseListingAdapter):
         max_pages = min(int(search_params.get("max_pages", 1)), 2)
         seen_ids: set[str] = set()
         api_calls = 0
+        quota_exceeded = False
 
         try:
             for query in queries:
+                if quota_exceeded:
+                    break
                 for page in range(max_pages):
                     offset = page * settings.rentcast_page_limit
                     try:
@@ -59,6 +63,14 @@ class RentCastListingAdapter(BaseListingAdapter):
                             offset=offset,
                         )
                         api_calls += 1
+                    except RentCastQuotaExceededError as exc:
+                        # Stop the whole run — every further call would also be
+                        # refused, and retrying page-by-page just spams the log.
+                        logger.warning(
+                            "RentCast monthly cap reached, stopping: %s", exc
+                        )
+                        quota_exceeded = True
+                        break
                     except Exception as exc:
                         logger.warning(
                             "RentCast query %s failed (page %s): %s",
@@ -88,9 +100,10 @@ class RentCastListingAdapter(BaseListingAdapter):
                         break
 
             logger.info(
-                "RentCast completed: %s unique listings from %s API call(s)",
+                "RentCast completed: %s unique listings from %s API call(s)%s",
                 len(seen_ids),
                 api_calls,
+                " (stopped early: monthly cap reached)" if quota_exceeded else "",
             )
         finally:
             await self.cleanup()

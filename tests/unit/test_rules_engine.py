@@ -21,6 +21,7 @@ from app.services.rules_engine import (
 from app.models import Lot, ZoningData, LotStatus, ZoningType
 from app.core.config import settings
 from tests.fixtures.test_data import (
+    sample_lot_data,
     valid_tiny_house_lot,
     overpriced_lot,
     tiny_lot,
@@ -535,6 +536,7 @@ class TestErrorHandling:
             raise ValueError("Test exception")
 
         rules_engine._check_zoning_district = failing_rule
+        rules_engine._initialize_rules()  # rebuild self.rules to pick up the patch
 
         try:
             test_lot = Lot(
@@ -558,6 +560,7 @@ class TestErrorHandling:
         finally:
             # Restore original rule
             rules_engine._check_zoning_district = original_rule
+            rules_engine._initialize_rules()
 
     @pytest.mark.asyncio
     async def test_extreme_values_handling(self, rules_engine):

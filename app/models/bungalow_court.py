@@ -2,11 +2,18 @@
 Enhanced models for Bungalow Court analysis and lender matching functionality
 """
 
-from sqlmodel import SQLModel, Field, Relationship
-from sqlalchemy import Column, JSON
 from datetime import datetime
-from typing import Optional, List, Dict, Any
 from enum import Enum
+from typing import TYPE_CHECKING, Any, Dict, List, Optional
+
+from pydantic import field_validator
+from sqlalchemy import JSON, Column
+from sqlmodel import Field, Relationship, SQLModel
+
+if TYPE_CHECKING:
+    # app.models imports from this module, so only import Lot for type
+    # checking to avoid a circular import at runtime.
+    from app.models import Lot
 
 
 class DevelopmentType(str, Enum):
@@ -91,9 +98,9 @@ class VALoanEligibilityBase(SQLModel):
     loan_amount: int
     down_payment_required: int = Field(default=0)
     occupancy_requirement: str = "primary_residence"
-    rental_income_offset: Optional[int] = (
-        None  # Monthly rental income from additional units
-    )
+    rental_income_offset: Optional[
+        int
+    ] = None  # Monthly rental income from additional units
     debt_to_income_ratio: float
     loan_to_value_ratio: float
     property_tax_annual: Optional[int] = None
@@ -159,7 +166,42 @@ class LenderUpdate(SQLModel):
     max_loan_amount: Optional[int] = None
     interest_rate_range_low: Optional[float] = None
     interest_rate_range_high: Optional[float] = None
+    points_typical: Optional[float] = None
+    closing_cost_estimate: Optional[int] = None
+    service_areas: Optional[List[str]] = None
+    contact_info: Optional[Dict[str, str]] = None
+    requirements: Optional[Dict[str, Any]] = None
+    loan_programs: Optional[List[str]] = None
+    processing_time_days: Optional[int] = None
+    customer_rating: Optional[float] = Field(default=None, ge=0, le=5)
+    notes: Optional[str] = None
     active: Optional[bool] = None
+
+    @field_validator(
+        "service_areas",
+        "contact_info",
+        "requirements",
+        "loan_programs",
+        mode="before",
+    )
+    @classmethod
+    def _reject_explicit_null(cls, v, info):
+        """
+        LenderBase/LenderRead declare these fields as non-nullable
+        collections. update_lender() applies this model with
+        exclude_unset=True, so omitting a field leaves the stored value
+        unchanged -- but an explicit `null` in the request body still
+        counts as "set" and would otherwise be written straight into the
+        DB, producing a Lender row that later fails LenderRead validation
+        (HTTP 500 on any search that includes it). Reject explicit null
+        here; send an empty list/object to clear the field instead.
+        """
+        if v is None:
+            raise ValueError(
+                f"{info.field_name} cannot be explicitly set to null; "
+                "omit it to leave unchanged, or send an empty list/object to clear it"
+            )
+        return v
 
 
 class Lender(LenderBase, table=True):

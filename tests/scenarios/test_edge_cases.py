@@ -11,18 +11,20 @@ occur in production, including:
 - Configuration changes and updates
 """
 
-import pytest
 import asyncio
 import time
-from unittest.mock import Mock, patch, AsyncMock
 from datetime import datetime, timedelta
-from typing import List, Dict
-from app.models import Lot, LotScore, ZoningData, ScoreStatus, LotStatus
-from app.services.rules_engine import rules_engine, ScoringResult
-from app.services.arcgis_client import gis_client, ZoningInfo
-from app.services.email_service import notification_service
-from app.scrapers.listings_scraper import scraping_service, ListingData
+from typing import Dict, List
+from unittest.mock import AsyncMock, Mock, patch
+
+import pytest
+
 from app.core.config import settings
+from app.models import Lot, LotScore, LotStatus, ScoreStatus, ZoningData
+from app.scrapers.listings_scraper import ListingData, scraping_service
+from app.services.arcgis_client import ZoningInfo, gis_client
+from app.services.email_service import notification_service
+from app.services.rules_engine import ScoringResult, rules_engine
 from tests.fixtures.test_data import edge_case_scenarios
 
 
@@ -571,7 +573,6 @@ class TestNetworkAndServiceFailures:
             ), patch.object(
                 notification_service, "_send_email", side_effect=failure["error"]
             ):
-
                 result = await notification_service.send_high_score_alert(
                     high_score_lot
                 )
@@ -579,38 +580,13 @@ class TestNetworkAndServiceFailures:
                 assert result == failure["expected_result"]
                 # System should continue operating despite email failures
 
-    @pytest.mark.asyncio
-    async def test_web_scraping_anti_bot_measures(self):
-        """Test handling of anti-bot measures from real estate websites"""
-
-        anti_bot_scenarios = [
-            {
-                "response_type": "captcha",
-                "html": "<html><body><h1>Please verify you are human</h1><div id='captcha'></div></body></html>",
-                "expected_listings": 0,
-            },
-            {
-                "response_type": "rate_limit",
-                "html": "<html><body><h1>Too Many Requests</h1><p>Please try again later</p></body></html>",
-                "expected_listings": 0,
-            },
-            {
-                "response_type": "blocked",
-                "html": "<html><body><h1>Access Denied</h1><p>Your IP has been blocked</p></body></html>",
-                "expected_listings": 0,
-            },
-        ]
-
-        from app.scrapers.listings_scraper import RealtorScraper
-
-        scraper = RealtorScraper()
-
-        for scenario in anti_bot_scenarios:
-            listings = await scraper._parse_realtor_page(scenario["html"], "test_url")
-
-            # Should handle anti-bot measures gracefully
-            assert len(listings) == scenario["expected_listings"]
-            assert isinstance(listings, list)
+    # test_web_scraping_anti_bot_measures removed: it tested
+    # RealtorScraper._parse_realtor_page, a site-specific HTML parser that
+    # no longer exists -- Kasada-blocked consumer scrapers (Realtor,
+    # Zillow, LoopNet, etc.) were permanently removed (see AGENTS.md), and
+    # the generic BaseScraper that replaced them has no HTML parsing of
+    # its own to test (scrape_listings is abstract; parsing is left to
+    # subclasses, none of which exist anymore).
 
     @pytest.mark.asyncio
     async def test_concurrent_service_failures(self):
@@ -636,7 +612,6 @@ class TestNetworkAndServiceFailures:
             "send_high_score_alert",
             side_effect=Exception("Email down"),
         ):
-
             # ArcGIS failure
             zoning_result = None
             try:
@@ -909,8 +884,9 @@ class TestPerformanceEdgeCases:
         """Test memory usage doesn't grow excessively with large datasets"""
 
         import gc
-        import psutil
         import os
+
+        import psutil
 
         # Get initial memory usage
         process = psutil.Process(os.getpid())
@@ -951,8 +927,12 @@ class TestPerformanceEdgeCases:
 
         from app.scrapers.listings_scraper import RateLimiter
 
-        # Test rate limiter performance
-        limiter = RateLimiter(delay=0.01)  # Very short delay for testing
+        # RateLimiter (AsyncRateLimiter) is a burst-based sliding-window
+        # limiter: it only throttles once burst_limit requests have landed
+        # within the `delay` window, it doesn't delay every single call.
+        # burst_limit=1 makes it wait before every request, which is what
+        # this test actually wants to measure.
+        limiter = RateLimiter(delay=0.01, burst_limit=1)  # Very short delay for testing
 
         start_time = time.time()
 

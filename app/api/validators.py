@@ -3,12 +3,17 @@ Pydantic models for API request/response validation
 FIXES: Missing input validation using Pydantic validators
 """
 
-from pydantic import BaseModel, Field, field_validator, model_validator
-from typing import Optional, List
-from datetime import datetime
 import re
+from typing import List, Optional
+from urllib.parse import urlparse
+
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.scrapers.platform_registry import get_listing_platform_keys
+
+# Hostnames/prefixes that point at internal or cloud-metadata services and
+# should never be accepted as a listing source URL (SSRF prevention).
+_BLOCKED_URL_HOSTS = {"localhost", "127.0.0.1", "169.254.169.254", "::1", "[::1]"}
 
 
 class AddressScoreRequest(BaseModel):
@@ -18,7 +23,7 @@ class AddressScoreRequest(BaseModel):
         ..., min_length=5, max_length=200, description="Property address"
     )
     price: int = Field(..., ge=0, le=10_000_000, description="Property price in USD")
-    acres: float = Field(0.0, ge=0, le=1000, description="Property size in acres")
+    acres: float = Field(0.0, gt=0, lt=1000, description="Property size in acres")
     source_url: str = Field("manual", max_length=500, description="Source URL")
 
     @field_validator("address")
@@ -41,6 +46,9 @@ class AddressScoreRequest(BaseModel):
         if v and v != "manual":
             if not re.match(r"^https?://", v):
                 raise ValueError("URL must start with http:// or https://")
+            hostname = (urlparse(v).hostname or "").lower()
+            if hostname in _BLOCKED_URL_HOSTS:
+                raise ValueError("URL points to a disallowed internal host")
         return v
 
     @field_validator("price")
@@ -60,7 +68,7 @@ class CoordinateScoreRequest(BaseModel):
     lat: float = Field(..., ge=-90, le=90, description="Latitude")
     lon: float = Field(..., ge=-180, le=180, description="Longitude")
     price: int = Field(..., ge=0, le=10_000_000, description="Property price in USD")
-    acres: float = Field(0.0, ge=0, le=1000, description="Property size in acres")
+    acres: float = Field(0.0, gt=0, lt=1000, description="Property size in acres")
     address: str = Field(
         "Unknown Address", max_length=200, description="Property address if known"
     )

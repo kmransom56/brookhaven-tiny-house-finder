@@ -7,7 +7,8 @@ import logging
 import sys
 import uuid
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Request, HTTPException, Depends
+from fastapi import FastAPI, Request, Depends
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
@@ -352,9 +353,15 @@ async def status(request: Request):
         )
 
 
-@app.exception_handler(HTTPException)
-async def http_exception_handler(request: Request, exc: HTTPException):
-    """Handle HTTP exceptions with correlation ID"""
+@app.exception_handler(StarletteHTTPException)
+async def http_exception_handler(request: Request, exc: StarletteHTTPException):
+    """
+    Handle HTTP exceptions with correlation ID.
+
+    Registered on Starlette's base HTTPException (fastapi.HTTPException is
+    a subclass of it) so this also covers 404s Starlette's router raises
+    for unmatched routes, not just HTTPExceptions raised inside endpoints.
+    """
     correlation_id = getattr(request.state, "correlation_id", "N/A")
 
     logger.warning(

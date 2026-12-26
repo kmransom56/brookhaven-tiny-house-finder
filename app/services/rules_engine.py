@@ -3,11 +3,11 @@ Rules engine for VA loan and tiny house requirements
 """
 
 import logging
-from typing import Dict, List, Tuple, Optional
 from dataclasses import dataclass
-from app.models import Lot, ZoningData, LotScore, ScoreStatus
+from typing import Dict, List, Optional
+
 from app.core.config import settings
-import math
+from app.models import Lot, ScoreStatus, ZoningData
 
 logger = logging.getLogger(__name__)
 
@@ -132,7 +132,7 @@ class TinyHouseRulesEngine:
             tiny_house_eligible = self._check_tiny_house_eligibility(
                 individual_scores, zoning_data
             )
-        elif has_valid_zoning and total_score >= 50:
+        elif has_valid_zoning and total_score >= 50 and len(failed_checks) == 0:
             status = ScoreStatus.PENDING
 
         return ScoringResult(
@@ -202,6 +202,13 @@ class TinyHouseRulesEngine:
 
         min_size = settings.minimum_lot_size_sqft
 
+        # A zoning district's own minimum lot size (when ArcGIS returns one)
+        # is more authoritative than the app-wide default and can be
+        # stricter -- e.g. a lot that meets the generic minimum but is
+        # still smaller than what its specific district requires.
+        if zoning_data and zoning_data.minimum_lot_size:
+            min_size = max(min_size, zoning_data.minimum_lot_size)
+
         if lot_area_sqft >= min_size:
             # Better score for appropriately sized lots (not too big, not too small)
             if lot_area_sqft <= min_size * 2:
@@ -227,6 +234,14 @@ class TinyHouseRulesEngine:
         self, lot: Lot, zoning_data: Optional[ZoningData]
     ) -> RuleResult:
         """Check if total project cost fits within VA loan limits"""
+        if lot.price <= 0:
+            return RuleResult(
+                passed=False,
+                score=0.0,
+                message=f"Lot price ${lot.price:,} is not a valid positive price",
+                category="budget",
+            )
+
         estimated_build_cost = (
             settings.target_house_size_sqft * settings.estimated_build_cost_per_sqft
         )
@@ -268,7 +283,10 @@ class TinyHouseRulesEngine:
                 return RuleResult(
                     passed=True,
                     score=100.0,
-                    message=f"Target size {target_size} sq ft meets tiny house criteria (≤800 sq ft, ≥400 sq ft VA minimum)",
+                    message=(
+                        f"Target size {target_size} sq ft meets tiny house criteria "
+                        f"(≤800 sq ft, ≥400 sq ft VA minimum)"
+                    ),
                     category="house_size",
                 )
             else:

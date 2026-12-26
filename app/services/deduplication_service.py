@@ -86,9 +86,9 @@ class DeduplicationService:
             if address_match:
                 address_match.add_record(record, "address_and_lot_size_band")
                 if record.parcel_id:
-                    parcel_index[self._normalize_parcel_id(record.parcel_id)] = (
-                        address_match
-                    )
+                    parcel_index[
+                        self._normalize_parcel_id(record.parcel_id)
+                    ] = address_match
                 continue
 
             candidate = MergedListing(
